@@ -415,8 +415,16 @@ function App() {
     compactEditorPanelMinHeight,
     Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),
   );
-  const compactEditorPanelCollapsedHeight = 96;
+  const compactEditorPanelCollapsedHeight = 104;
   const timelineMaxHeight = Math.round(viewportSize.height * MAX_TIMELINE_SHARE);
+  const maxAdaptiveLeftWidth =
+    isAndroid && viewportSize.width > 0
+      ? Math.min(MAX_PANEL_WIDTH, Math.max(220, Math.round(viewportSize.width * 0.28)))
+      : MAX_PANEL_WIDTH;
+  const maxAdaptiveRightWidth =
+    isAndroid && viewportSize.width > 0
+      ? Math.min(MAX_PANEL_WIDTH, Math.max(260, Math.round(viewportSize.width * (useWidePanels ? 0.45 : 0.36))))
+      : MAX_PANEL_WIDTH;
 
   const { handleCopyAdjustments, handlePasteAdjustments, handleResetAdjustments, handleZoomChange } =
     useEditorActions();
@@ -669,7 +677,7 @@ function App() {
         if (w < 200) {
           setUI((state) => ({ uiVisibility: { ...state.uiVisibility, leftPanel: false } }));
         } else {
-          w = Math.min(w, MAX_PANEL_WIDTH);
+          w = Math.min(w, maxAdaptiveLeftWidth);
           setUI((state) => ({
             leftPanelWidth: Math.round(w),
             uiVisibility: { ...state.uiVisibility, leftPanel: true },
@@ -680,7 +688,7 @@ function App() {
         if (w < 200) {
           setUI((state) => ({ uiVisibility: { ...state.uiVisibility, rightPanel: false } }));
         } else {
-          w = Math.min(Math.max(w, MIN_RIGHT_PANEL_WIDTH), MAX_PANEL_WIDTH);
+          w = Math.min(Math.max(w, MIN_RIGHT_PANEL_WIDTH), maxAdaptiveRightWidth);
           setUI((state) => ({
             rightPanelWidth: Math.round(w),
             uiVisibility: { ...state.uiVisibility, rightPanel: true },
@@ -1074,10 +1082,14 @@ function App() {
 
   const ActiveOverlayIcon = activeLayoutDragItem ? PANEL_ICONS[activeLayoutDragItem] : null;
   const shouldHideCollapsedPanels = appSettings?.hideCollapsedPanels && !activeLayoutDragItem;
-  const collapsedLeftWidth = shouldHideCollapsedPanels ? 0 : 48;
-  const collapsedRightWidth = shouldHideCollapsedPanels ? 0 : useWidePanels ? 58 : 48;
-  const effectiveLeftWidth = uiVisibility.leftPanel ? leftPanelWidth : collapsedLeftWidth;
-  const effectiveRightWidth = uiVisibility.rightPanel ? rightPanelWidth : collapsedRightWidth;
+  const collapsedLeftWidth = shouldHideCollapsedPanels ? 0 : isAndroid ? 66 : 48;
+  const collapsedRightWidth = shouldHideCollapsedPanels ? 0 : useWidePanels ? 68 : isAndroid ? 66 : 48;
+  const effectiveLeftWidth = uiVisibility.leftPanel
+    ? Math.min(leftPanelWidth, maxAdaptiveLeftWidth)
+    : collapsedLeftWidth;
+  const effectiveRightWidth = uiVisibility.rightPanel
+    ? Math.min(rightPanelWidth, maxAdaptiveRightWidth)
+    : collapsedRightWidth;
   const hasLeftPanels = !shouldHideFolderTree && hasMainContent;
   const panelsBesideViewer =
     portraitLayout &&
@@ -1130,7 +1142,7 @@ function App() {
       <div
         id={MODAL_ROOT_ID}
         className={clsx(
-          'relative isolate flex flex-col h-screen font-sans text-text-primary overflow-hidden',
+          'relative isolate flex flex-col h-dvh safe-area-shell font-sans text-text-primary overflow-hidden',
           useMacWindowShell && 'macos-window-shell',
         )}
       >

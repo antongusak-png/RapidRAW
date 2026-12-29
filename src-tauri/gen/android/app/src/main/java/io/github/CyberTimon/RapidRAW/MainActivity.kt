@@ -21,22 +21,24 @@ class MainActivity : TauriActivity() {
     rootView.setBackgroundColor(safeMarginBackgroundColor)
 
     ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
-      val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      val safeBars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      )
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
       val bottomPadding = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
         ime.bottom
       } else {
-        systemBars.bottom
+        safeBars.bottom
       }
 
       view.setPadding(
-        systemBars.left,
-        systemBars.top,
-        systemBars.right,
+        safeBars.left,
+        safeBars.top,
+        safeBars.right,
         bottomPadding
       )
 
-      insets
+      WindowInsetsCompat.CONSUMED
     }
 
     ViewCompat.requestApplyInsets(rootView)

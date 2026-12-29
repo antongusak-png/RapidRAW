@@ -270,10 +270,15 @@ export default function SidePanelArea({
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.stopPropagation();
+      const pointerId = e.pointerId;
+      const target = e.currentTarget;
       const startY = e.clientY;
       const startHeight = topHeight;
+      target.setPointerCapture?.(pointerId);
 
       const doDrag = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+        moveEvent.preventDefault();
         const containerHeight = colContainerRef.current?.clientHeight || window.innerHeight;
         const maxTopHeight = Math.max(250, containerHeight - 250);
         const newHeight = Math.round(Math.max(250, Math.min(maxTopHeight, startHeight + (moveEvent.clientY - startY))));
@@ -285,12 +290,16 @@ export default function SidePanelArea({
         }
       };
 
-      const stopDrag = () => {
+      const stopDrag = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== pointerId) return;
+        if (target.hasPointerCapture?.(pointerId)) target.releasePointerCapture(pointerId);
         window.removeEventListener('pointermove', doDrag);
         window.removeEventListener('pointerup', stopDrag);
+        window.removeEventListener('pointercancel', stopDrag);
       };
-      window.addEventListener('pointermove', doDrag);
+      window.addEventListener('pointermove', doDrag, { passive: false });
       window.addEventListener('pointerup', stopDrag);
+      window.addEventListener('pointercancel', stopDrag);
     },
     [topHeight, side, setUI],
   );
@@ -328,10 +337,13 @@ export default function SidePanelArea({
   const frameStyle = fill ? undefined : { width: isFullScreen ? 0 : width };
   const widthHandle = !fill && (
     <div
-      className="shrink-0 w-2 my-auto h-full cursor-col-resize z-20"
+      className="shrink-0 w-2 my-auto h-full cursor-col-resize z-20 touch-none touch-resizer-x flex items-center justify-center group"
       onPointerDown={onWidthChange}
       onDoubleClick={onWidthReset}
-    />
+      style={{ touchAction: 'none' }}
+    >
+      <div className="w-0.5 h-8 rounded-full bg-text-secondary/0 group-hover:bg-text-secondary/40 [@media(pointer:coarse)]:bg-text-secondary/30 transition-colors pointer-events-none" />
+    </div>
   );
 
   if (showAdditionalTabs) {
@@ -350,8 +362,14 @@ export default function SidePanelArea({
             )}
           </div>
           <MobilePanelSwitcher
-            activePanel={activePanel}
+            activePanel={isCollapsed ? null : activePanel}
             onPanelSelect={(id) => {
+              if (!isCollapsed && id === activePanel) {
+                setUI((s) => ({
+                  uiVisibility: { ...s.uiVisibility, rightPanel: false },
+                }));
+                return;
+              }
               setPanel(id);
               if (isCollapsed) {
                 setUI((s) => ({
@@ -383,10 +401,13 @@ export default function SidePanelArea({
 
         {hasTop && hasBottom && (
           <div
-            className="shrink-0 h-2 cursor-row-resize z-20"
+            className="shrink-0 h-2 cursor-row-resize z-20 touch-none touch-resizer-y flex items-center justify-center group"
             onPointerDown={handleVerticalResize}
             onDoubleClick={handleVerticalResizeReset}
-          />
+            style={{ touchAction: 'none' }}
+          >
+            <div className="h-0.5 w-8 rounded-full bg-text-secondary/0 group-hover:bg-text-secondary/40 [@media(pointer:coarse)]:bg-text-secondary/30 transition-colors pointer-events-none" />
+          </div>
         )}
 
         {hasBottom && <div className="flex-1 overflow-hidden relative">{renderRegion(bottomRegion)}</div>}

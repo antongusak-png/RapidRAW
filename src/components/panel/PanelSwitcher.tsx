@@ -30,6 +30,7 @@ import {
   toggleSidePanel,
   useUIStore,
 } from '../../store/useUIStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import Resizer from '../ui/Resizer';
 import type { ParseKeys, TFunction } from 'i18next';
 import { useShortcut } from '../../hooks/useShortcuts';
@@ -141,8 +142,10 @@ export const PanelTabButton = memo(function PanelTabButton({
       {...listeners}
       {...attributes}
       className={clsx(
-        'relative rounded-md transition-[color,background-color,opacity] duration-300 shrink-0',
-        isCompact ? 'p-1.5' : 'p-2',
+        'relative rounded-md transition-[color,background-color,opacity] duration-300 shrink-0 flex items-center justify-center',
+        isCompact
+          ? 'p-1.5 [@media(pointer:coarse)]:min-w-10 [@media(pointer:coarse)]:min-h-10'
+          : 'p-2 [@media(pointer:coarse)]:min-w-11 [@media(pointer:coarse)]:min-h-11',
         isDisabled
           ? 'text-text-secondary opacity-30 cursor-default'
           : clsx(
@@ -175,13 +178,28 @@ function PanelTab({ panel, region, side }: { panel: Panel; region: PanelRegion; 
   const setUI = useUIStore((s) => s.setUI);
 
   const handleClick = () => {
-    const { leftPanelWidth, rightPanelWidth } = useUIStore.getState();
-    setActivePanel(region, panel);
-    if (side === 'left' && leftPanelWidth < 200) {
-      setUI({ leftPanelWidth: 350 });
+    const { leftPanelWidth, rightPanelWidth, uiVisibility } = useUIStore.getState();
+    const isAndroid = useSettingsStore.getState().osPlatform === 'android';
+    const isSideOpen =
+      side === 'left'
+        ? uiVisibility.leftPanel && leftPanelWidth >= 200
+        : uiVisibility.rightPanel && rightPanelWidth >= 200;
+    if (isAndroid && isActive && isSideOpen) {
+      toggleSidePanel(side);
+      return;
     }
-    if (side === 'right' && rightPanelWidth < 200) {
-      setUI({ rightPanelWidth: 350 });
+    setActivePanel(region, panel);
+    if (side === 'left' && (!uiVisibility.leftPanel || leftPanelWidth < 200)) {
+      setUI((s) => ({
+        leftPanelWidth: Math.max(s.leftPanelWidth, 300),
+        uiVisibility: { ...s.uiVisibility, leftPanel: true },
+      }));
+    }
+    if (side === 'right' && (!uiVisibility.rightPanel || rightPanelWidth < 200)) {
+      setUI((s) => ({
+        rightPanelWidth: Math.max(s.rightPanelWidth, 350),
+        uiVisibility: { ...s.uiVisibility, rightPanel: true },
+      }));
     }
   };
 
@@ -375,8 +393,8 @@ export function MobilePanelSwitcher({
       className={clsx(
         'flex items-center p-1.5 gap-1 shrink-0 custom-scrollbar',
         isVertical
-          ? 'flex-col overflow-y-auto h-full border-l border-surface'
-          : 'flex-row overflow-x-auto w-full border-t border-surface',
+          ? 'flex-col overflow-y-auto h-full border-l border-surface touch-pan-y'
+          : 'flex-row overflow-x-auto w-full border-t border-surface touch-pan-x',
       )}
     >
       {panels.map((id) => {
@@ -388,7 +406,7 @@ export function MobilePanelSwitcher({
             key={id}
             onClick={() => onPanelSelect(id)}
             className={clsx(
-              'p-2 rounded-md shrink-0 transition-colors',
+              'min-w-11 min-h-11 p-2 rounded-md shrink-0 flex items-center justify-center transition-colors',
               isActive
                 ? 'bg-surface text-text-primary'
                 : 'text-text-secondary hover:bg-surface hover:text-text-primary',
@@ -442,7 +460,7 @@ export function CompactPanelSheet({
       }}
     >
       {activePanel && !isFullScreen && (
-        <Resizer direction={Orientation.Horizontal} onMouseDown={onResize} onDoubleClick={onResizeReset} />
+        <Resizer direction={Orientation.Horizontal} onMouseDown={onResize} onDoubleClick={onResizeReset} showPill />
       )}
       <div className="min-h-0 flex-1 overflow-hidden relative">
         <AnimatePresence mode="wait">

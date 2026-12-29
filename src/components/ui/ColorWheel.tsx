@@ -105,12 +105,76 @@ const ColorWheel = ({
     if (isWheelDragging) {
       window.addEventListener('mouseup', handleInteractionEnd);
       window.addEventListener('touchend', handleInteractionEnd);
+      window.addEventListener('touchcancel', handleInteractionEnd);
     }
     return () => {
       window.removeEventListener('mouseup', handleInteractionEnd);
       window.removeEventListener('touchend', handleInteractionEnd);
+      window.removeEventListener('touchcancel', handleInteractionEnd);
     };
   }, [isWheelDragging, isSliderDragging, onDragStateChange]);
+
+  const wheelWrapperRef = useRef<HTMLDivElement>(null);
+  const isWheelDraggingRef = useRef(false);
+  isWheelDraggingRef.current = isWheelDragging;
+  const effectiveValueRef = useRef(effectiveValue);
+  effectiveValueRef.current = effectiveValue;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const onDragStateChangeRef = useRef(onDragStateChange);
+  onDragStateChangeRef.current = onDragStateChange;
+  const pendingWheelTouchRef = useRef<{ startX: number; startY: number } | null>(null);
+
+  const applyWheelClientPoint = (clientX: number, clientY: number) => {
+    const sizer = sizerRef.current;
+    if (!sizer) return;
+    const rect = sizer.getBoundingClientRect();
+    const radius = rect.width / 2;
+    if (radius <= 0) return;
+    const dx = clientX - (rect.left + radius);
+    const dy = clientY - (rect.top + radius);
+    const dist = Math.min(radius, Math.hypot(dx, dy));
+    const angle = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    const nextHue = (angle + 360) % 360;
+    const nextSat = Math.max(0, Math.min(100, (dist / radius) * 100));
+    onChangeRef.current({ ...effectiveValueRef.current, hue: nextHue, saturation: nextSat });
+  };
+
+  useEffect(() => {
+    const wrapper = wheelWrapperRef.current;
+    if (!wrapper) return;
+
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      if (isWheelDraggingRef.current) {
+        if (e.cancelable) e.preventDefault();
+        applyWheelClientPoint(touch.clientX, touch.clientY);
+        return;
+      }
+      const pending = pendingWheelTouchRef.current;
+      if (!pending) return;
+      const dx = touch.clientX - pending.startX;
+      const dy = touch.clientY - pending.startY;
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        pendingWheelTouchRef.current = null;
+        return;
+      }
+      if (Math.hypot(dx, dy) > 10) {
+        pendingWheelTouchRef.current = null;
+        isWheelDraggingRef.current = true;
+        onDragStateChangeRef.current?.(true);
+        setIsWheelDragging(true);
+        if (e.cancelable) e.preventDefault();
+        applyWheelClientPoint(touch.clientX, touch.clientY);
+      }
+    };
+
+    wrapper.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      wrapper.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, [wheelSize]);
 
   useEffect(() => {
     onDragStateChange?.(isDragging);
@@ -163,6 +227,39 @@ const ColorWheel = ({
   const handleDragStart = () => {
     onDragStateChange?.(true);
     setIsWheelDragging(true);
+  };
+
+  const handleWheelTouchStartCapture = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    e.stopPropagation();
+    const touch = e.touches[0];
+    const sizer = sizerRef.current;
+    if (sizer) {
+      const rect = sizer.getBoundingClientRect();
+      const radius = rect.width / 2;
+      const rad = (hue * Math.PI) / 180;
+      const knobX = rect.left + radius + (saturation / 100) * radius * Math.cos(rad);
+      const knobY = rect.top + radius - (saturation / 100) * radius * Math.sin(rad);
+      if (Math.hypot(touch.clientX - knobX, touch.clientY - knobY) <= 28) {
+        pendingWheelTouchRef.current = null;
+        isWheelDraggingRef.current = true;
+        handleDragStart();
+        applyWheelClientPoint(touch.clientX, touch.clientY);
+        return;
+      }
+    }
+    pendingWheelTouchRef.current = { startX: touch.clientX, startY: touch.clientY };
+  };
+
+  const handleWheelTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const pending = pendingWheelTouchRef.current;
+    pendingWheelTouchRef.current = null;
+    if (pending && e.changedTouches.length > 0) {
+      const touch = e.changedTouches[0];
+      if (Math.hypot(touch.clientX - pending.startX, touch.clientY - pending.startY) <= 10) {
+        applyWheelClientPoint(touch.clientX, touch.clientY);
+      }
+    }
   };
 
   const hsva: HsvaColor = { h: hue, s: saturation, v: 100, a: 1 };
@@ -227,11 +324,17 @@ const ColorWheel = ({
       <div ref={sizerRef} className="relative w-full aspect-square rounded-full">
         {wheelSize > 0 && (
           <div
+            ref={wheelWrapperRef}
             className="absolute inset-0 rounded-full cursor-pointer"
+            style={{ touchAction: 'pan-y' }}
             onDoubleClick={handleReset}
             {...ctrlClickMenuGuard}
             onMouseDownCapture={handleDragStart}
-            onTouchStartCapture={handleDragStart}
+            onTouchStartCapture={handleWheelTouchStartCapture}
+            onTouchEnd={handleWheelTouchEnd}
+            onTouchCancel={() => {
+              pendingWheelTouchRef.current = null;
+            }}
           >
             <Wheel
               color={hsva}

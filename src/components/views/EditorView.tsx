@@ -236,6 +236,15 @@ export default function EditorView({
     })),
   );
 
+  const panelRequest = useUIStore((state) => state.panelRequest);
+  const [isCompactSheetCollapsed, setIsCompactSheetCollapsed] = useState(false);
+  const [seenPanelRequest, setSeenPanelRequest] = useState(panelRequest);
+  if (panelRequest !== seenPanelRequest) {
+    setSeenPanelRequest(panelRequest);
+    setIsCompactSheetCollapsed(false);
+  }
+  const compactActivePanel = isCompactSheetCollapsed ? null : activePanel;
+
   const editorNode = (
     <Editor
       onBackToLibrary={handleBackToLibrary}
@@ -275,7 +284,7 @@ export default function EditorView({
       selectedImage={selectedImage ?? undefined}
       showFilmstrip={layoutMode !== 'compact'}
       layoutMode={layoutMode}
-      showZoomControls={!isAndroid && videoKind !== 'project'}
+      showZoomControls={(!isAndroid || layoutMode === 'full') && videoKind !== 'project'}
       thumbnailAspectRatio={thumbnailAspectRatio}
       totalImages={sortedImageList.length}
     />
@@ -324,12 +333,16 @@ export default function EditorView({
   const editorMobilePanelNode =
     layoutMode === 'compact' ? (
       <CompactPanelSheet
-        activePanel={activePanel}
+        activePanel={compactActivePanel}
         bottomBar={editorBottomBarComponent}
         collapsedHeight={compactEditorPanelCollapsedHeight}
         height={compactEditorPanelHeight}
         isResizing={isResizing}
-        onPanelSelect={handlePanelSelect}
+        onClose={() => setIsCompactSheetCollapsed(true)}
+        onPanelSelect={(panelId) => {
+          setIsCompactSheetCollapsed(false);
+          handlePanelSelect(panelId);
+        }}
         onResize={createResizeHandler('compact', compactEditorPanelHeight)}
         onResizeReset={createResizeResetHandler('compact')}
         renderPanel={renderAppPanel}

@@ -2669,8 +2669,39 @@ const ImageCanvas = memo(
       [imageRenderSize, effectiveZoomScale, setAdjustments, setEditor],
     );
 
+    const cancelActiveStroke = useCallback(() => {
+      if (
+        !isDrawing.current &&
+        !currentLine.current &&
+        !previewBoxRef.current &&
+        !draftGuideLine &&
+        !wbDragRef.current
+      ) {
+        return;
+      }
+      isDrawing.current = false;
+      activeStrokeIndex.current = null;
+      drawingStageRef.current = null;
+      dragStartPointer.current = null;
+      currentLine.current = null;
+      cloneStrokeRef.current = null;
+      wbDragRef.current = null;
+      setWbBox(null);
+      setLiveCloneLines(null);
+      setPreviewBox(null);
+      previewBoxRef.current = null;
+      setLocalInitialDrawParams(null);
+      setDraftGuideLine(null);
+      setIsMaskInteractionActive(false);
+      onLiveMaskPreview?.(null);
+    }, [draftGuideLine, onLiveMaskPreview]);
+
     const handleStart = useCallback(
       (e: any) => {
+        if (e.evt?.touches && e.evt.touches.length > 1) {
+          cancelActiveStroke();
+          return;
+        }
         if (e.evt && typeof e.evt.button === 'number' && e.evt.button !== 0) {
           return;
         }
@@ -2961,11 +2992,17 @@ const ImageCanvas = memo(
         brushStageSize,
         baseTool,
         getCanvasPointer,
+        cancelActiveStroke,
       ],
     );
 
     const handleMove = useCallback(
       (e: any) => {
+        const touches = e?.evt?.touches ?? e?.touches;
+        if (touches && touches.length > 1) {
+          cancelActiveStroke();
+          return;
+        }
         if (isGuidedPerspectiveActive && isCropping && draftGuideLine && isDrawing.current) {
           const pos = getCropPointer(e.target.getStage());
           if (!pos || !uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return;
@@ -3131,7 +3168,7 @@ const ImageCanvas = memo(
           if (lastPoint) {
             const dx = pos.x - lastPoint.x;
             const dy = pos.y - lastPoint.y;
-            const minDistance = Math.max(2 / effectiveZoomScale, imageRenderSize.scale);
+            const minDistance = Math.max(1.25 / effectiveZoomScale, imageRenderSize.scale * 0.5);
             if (dx * dx + dy * dy < minDistance * minDistance) {
               if (e.evt && e.evt.cancelable) e.evt.preventDefault();
               return;
@@ -3256,6 +3293,7 @@ const ImageCanvas = memo(
         resetWbSample,
         getWbCorners,
         getWbSquareCorners,
+        cancelActiveStroke,
       ],
     );
 

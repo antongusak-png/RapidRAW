@@ -13,12 +13,12 @@ export const useMenuDismiss = (
 ) => {
   useEffect(() => {
     if (!isOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       const target = e.target as Element;
       if (!containerRef.current?.contains(target) && !target.closest?.('[role="menu"]')) setOpen(false);
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, [containerRef, isOpen, setOpen]);
 };
 
@@ -34,14 +34,14 @@ export function ToolbarMenu({ children, className = 'w-64', isOpen }: ToolbarMen
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className={clsx('absolute top-full right-0 mt-3 origin-top-right z-50', className)}
+          className={clsx('absolute top-full right-0 mt-3 origin-top-right z-50 max-w-[calc(100vw-1rem)]', className)}
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.1, ease: 'easeOut' }}
         >
           <div
-            className="bg-surface/90 backdrop-blur-md rounded-lg shadow-xl py-3 flex flex-col gap-1 max-h-[calc(100vh-5rem)]"
+            className="bg-surface/90 backdrop-blur-md rounded-lg shadow-xl py-3 flex flex-col gap-1 max-h-[calc(100dvh-5rem)] overflow-y-auto custom-scrollbar"
             role="menu"
             onMouseDown={() => menuState.isVisible && hideContextMenu()}
           >

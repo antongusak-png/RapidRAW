@@ -1165,8 +1165,10 @@ export default function Editor({
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
 
       const isMiddleClick = e.pointerType === 'mouse' && e.button === 1;
+      const isTouch = e.pointerType === 'touch';
 
-      if (isPanningDisabled && !isMiddleClick) return;
+      if (isCropHandle && isTouch) return;
+      if (isPanningDisabled && !isMiddleClick && !isTouch) return;
 
       if (isMiddleClick) {
         isMiddleMousePanning.current = true;
@@ -1180,10 +1182,15 @@ export default function Editor({
       activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (activePointers.current.size === 1) {
-        lastPanPos.current = { x: e.clientX, y: e.clientY };
-        setIsPanningState(true);
+        if (!isPanningDisabled || isMiddleClick) {
+          lastPanPos.current = { x: e.clientX, y: e.clientY };
+          setIsPanningState(true);
+        } else {
+          lastPanPos.current = null;
+        }
       } else if (activePointers.current.size === 2) {
         const pts = Array.from(activePointers.current.values());
+        lastPanPos.current = null;
         lastPinch.current = {
           dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
           midX: (pts[0].x + pts[1].x) / 2,
@@ -1199,12 +1206,10 @@ export default function Editor({
   useEffect(() => {
     if (!isPanningDisabled) return;
     if (isMiddleMousePanning.current) return;
+    if (activePointers.current.size >= 2) return;
 
-    activePointers.current.clear();
     lastPanPos.current = null;
-    lastPinch.current = null;
     panVelocityHistory.current = [];
-    mouseDownPos.current = null;
     setIsPanningState(false);
   }, [isPanningDisabled]);
 
@@ -1282,24 +1287,26 @@ export default function Editor({
         const midX = (pts[0].x + pts[1].x) / 2;
         const midY = (pts[0].y + pts[1].y) / 2;
 
-        const distDelta = dist / lastPinch.current.dist;
-        let newScale = transformStateRef.current.scale * distDelta;
-        newScale = Math.max(minScaleRef.current, Math.min(maxScaleRef.current, newScale));
+        if (lastPinch.current.dist > 1 && dist > 1) {
+          const distDelta = dist / lastPinch.current.dist;
+          let newScale = transformStateRef.current.scale * distDelta;
+          newScale = Math.max(minScaleRef.current, Math.min(maxScaleRef.current, newScale));
 
-        const rect = imageContainerRef.current?.getBoundingClientRect();
-        if (rect) {
-          const mouseX = midX - rect.left;
-          const mouseY = midY - rect.top;
-          const ratio = newScale / transformStateRef.current.scale;
+          const rect = imageContainerRef.current?.getBoundingClientRect();
+          if (rect) {
+            const mouseX = midX - rect.left;
+            const mouseY = midY - rect.top;
+            const ratio = newScale / transformStateRef.current.scale;
 
-          const panX = midX - lastPinch.current.midX;
-          const panY = midY - lastPinch.current.midY;
+            const panX = midX - lastPinch.current.midX;
+            const panY = midY - lastPinch.current.midY;
 
-          const newX = mouseX - (mouseX - transformStateRef.current.positionX) * ratio + panX;
-          const newY = mouseY - (mouseY - transformStateRef.current.positionY) * ratio + panY;
+            const newX = mouseX - (mouseX - transformStateRef.current.positionX) * ratio + panX;
+            const newY = mouseY - (mouseY - transformStateRef.current.positionY) * ratio + panY;
 
-          const bounded = clampToBounds(newX, newY, newScale);
-          applyTransform(bounded.x, bounded.y, bounded.scale);
+            const bounded = clampToBounds(newX, newY, newScale);
+            applyTransform(bounded.x, bounded.y, bounded.scale);
+          }
         }
 
         lastPinch.current = { dist, midX, midY };
@@ -1363,7 +1370,10 @@ export default function Editor({
 
       if (activePointers.current.size === 1) {
         const pts = Array.from(activePointers.current.values());
-        lastPanPos.current = { x: pts[0].x, y: pts[0].y };
+        lastPanPos.current = !isPanningDisabled || isMiddleMousePanning.current ? { x: pts[0].x, y: pts[0].y } : null;
+        if (isPanningDisabled && !isMiddleMousePanning.current) {
+          setIsPanningState(false);
+        }
         lastPinch.current = null;
       } else if (activePointers.current.size === 0) {
         lastPanPos.current = null;
@@ -1394,7 +1404,7 @@ export default function Editor({
         }
       }
     },
-    [getTransformBounds, startPhysicsLoop, handleStraighten],
+    [getTransformBounds, startPhysicsLoop, handleStraighten, isPanningDisabled],
   );
 
   const handleContextMenu = useCallback(

@@ -158,7 +158,9 @@ export const useAppInitialization = ({
   );
 
   const isAndroid = osPlatform === 'android';
-  const defaultThumbnailSize = isAndroid ? ThumbnailSize.Small : ThumbnailSize.Medium;
+  const isAndroidTablet =
+    isAndroid && typeof window !== 'undefined' && Math.max(window.innerWidth, window.innerHeight) >= 1000;
+  const defaultThumbnailSize = isAndroid && !isAndroidTablet ? ThumbnailSize.Small : ThumbnailSize.Medium;
   const defaultLibraryViewMode = isAndroid ? LibraryViewMode.Recursive : LibraryViewMode.Flat;
   const prevImageCountsNeed = useRef<boolean | undefined>(undefined);
 

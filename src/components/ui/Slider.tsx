@@ -57,7 +57,7 @@ interface SliderProps {
 
 const DOUBLE_CLICK_THRESHOLD_MS = 150;
 const TOUCH_DRAG_THRESHOLD_PX = 10;
-const TOUCH_THUMB_HIT_RADIUS_PX = 24;
+const TOUCH_THUMB_HIT_RADIUS_PX = 28;
 
 const getFraction = (value: number, min: number, max: number) => (max !== min ? (value - min) / (max - min) : 0);
 
@@ -700,7 +700,7 @@ const Slider = ({
       data-speed-edit-id={speedEditId}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
     >
-      <div className="flex justify-between items-center gap-2 mb-0.5">
+      <div className="relative z-20 flex justify-between items-center gap-2 mb-0.5">
         <div
           className={`grid min-w-0 ${typeof label === 'string' && !disabled ? 'cursor-pointer' : ''}`}
           onClick={typeof label === 'string' && !disabled ? handleReset : undefined}
@@ -757,7 +757,7 @@ const Slider = ({
         </div>
       </div>
 
-      <div className="relative w-full h-4">
+      <div className="relative w-full h-4 slider-touch-track">
         <div
           className={`absolute top-1/2 left-0 w-full h-1.5 -translate-y-1/2 rounded-full pointer-events-none ${
             trackClassName || 'bg-card-active'

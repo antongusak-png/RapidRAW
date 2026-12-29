@@ -614,13 +614,16 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     }
   };
 
+  const pendingTouchRef = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null);
+
   const handleContainerStart = (e: any) => {
     if (isParametricMode || (!e.touches && e.button !== 0) || e.target.tagName === 'circle') return;
 
     const svg = svgRef.current;
     if (!svg) return;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const isTouch = Boolean(e.touches);
+    const clientX = isTouch ? e.touches[0].clientX : e.clientX;
+    const clientY = isTouch ? e.touches[0].clientY : e.clientY;
     const rect = svg.getBoundingClientRect();
 
     let nearestIndex = -1;
@@ -634,7 +637,9 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
         nearestIndex = i;
       }
     });
-    if (nearestIndex !== -1 && nearestDistance <= POINT_HIT_RADIUS_PX) {
+    const hitRadius = isTouch ? Math.max(POINT_HIT_RADIUS_PX, 28) : POINT_HIT_RADIUS_PX;
+    if (nearestIndex !== -1 && nearestDistance <= hitRadius) {
+      pendingTouchRef.current = null;
       handlePointStart(e, nearestIndex);
       return;
     }
@@ -643,6 +648,11 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     const y = Math.max(0, Math.min(255, 255 - ((clientY - rect.top) / rect.height) * 255));
 
     if (activePoints.some((p: Coord) => Math.abs(p.x - x) < MIN_POINT_GAP_X)) return;
+
+    if (isTouch) {
+      pendingTouchRef.current = { startX: clientX, startY: clientY, x, y };
+      return;
+    }
 
     onDragStateChange?.(true);
 
@@ -660,6 +670,30 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     }));
     setDraggingPointIndex(newPointIndex);
     draggingIndexRef.current = newPointIndex;
+  };
+
+  const handleContainerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const pending = pendingTouchRef.current;
+    if (!pending || e.touches.length === 0) return;
+    const touch = e.touches[0];
+    if (Math.hypot(touch.clientX - pending.startX, touch.clientY - pending.startY) > 10) {
+      pendingTouchRef.current = null;
+    }
+  };
+
+  const handleContainerTouchEnd = () => {
+    const pending = pendingTouchRef.current;
+    pendingTouchRef.current = null;
+    if (!pending || isParametricMode) return;
+    if (activePoints.some((p: Coord) => Math.abs(p.x - pending.x) < MIN_POINT_GAP_X)) return;
+
+    const newPoints = [...activePoints, { x: pending.x, y: pending.y }].sort((a: Coord, b: Coord) => a.x - b.x);
+    setLocalPoints(newPoints);
+    localPointsRef.current = newPoints;
+    setAdjustments((prev) => ({
+      ...prev,
+      curves: { ...prev.curves, [activeChannel]: newPoints },
+    }));
   };
 
   const handleDoubleClick = () => {
@@ -940,9 +974,15 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
 
       <div className="relative">
         <div
-          className="w-full aspect-square bg-surface-secondary p-1 rounded-md relative touch-none"
+          className="w-full aspect-square bg-surface-secondary p-1 rounded-md relative"
+          style={{ touchAction: draggingPointIndex !== null ? 'none' : 'pan-y' }}
           onMouseDown={handleContainerStart}
           onTouchStart={handleContainerStart}
+          onTouchMove={handleContainerTouchMove}
+          onTouchEnd={handleContainerTouchEnd}
+          onTouchCancel={() => {
+            pendingTouchRef.current = null;
+          }}
           onDoubleClick={handleDoubleClick}
           onContextMenu={handleContextMenu}
         >
@@ -1004,19 +1044,30 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
 
             {!isParametricMode &&
               activePoints.map((p: Coord, i: number) => (
-                <circle
-                  className="cursor-pointer"
-                  cx={p.x}
-                  cy={255 - p.y}
-                  fill={color}
-                  key={i}
-                  onMouseDown={(e: any) => handlePointStart(e, i)}
-                  onTouchStart={(e: any) => handlePointStart(e, i)}
-                  onContextMenu={(e: React.MouseEvent) => handlePointContextMenu(e, i)}
-                  r="6"
-                  stroke="#1e1e1e"
-                  strokeWidth="2"
-                />
+                <g key={i}>
+                  <circle
+                    className="hidden [@media(pointer:coarse)]:block cursor-pointer touch-none"
+                    cx={p.x}
+                    cy={255 - p.y}
+                    fill="transparent"
+                    onMouseDown={(e) => handlePointStart(e, i)}
+                    onTouchStart={(e) => handlePointStart(e, i)}
+                    onContextMenu={(e) => handlePointContextMenu(e, i)}
+                    r="16"
+                  />
+                  <circle
+                    className="cursor-pointer"
+                    cx={p.x}
+                    cy={255 - p.y}
+                    fill={color}
+                    onMouseDown={(e: any) => handlePointStart(e, i)}
+                    onTouchStart={(e: any) => handlePointStart(e, i)}
+                    onContextMenu={(e: React.MouseEvent) => handlePointContextMenu(e, i)}
+                    r="6"
+                    stroke="#1e1e1e"
+                    strokeWidth="2"
+                  />
+                </g>
               ))}
           </svg>
         </div>
@@ -1034,7 +1085,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
             <div className="pt-4 pb-1 flex flex-col gap-5" onContextMenu={handleContextMenu}>
               <div className="px-1">
                 <div className="relative" ref={splitterContainerRef}>
-                  <div className="h-7 rounded-md bg-surface overflow-hidden relative">
+                  <div className="h-7 [@media(pointer:coarse)]:h-10 rounded-md bg-surface overflow-hidden relative touch-pan-y">
                     <div
                       className="absolute inset-0"
                       style={{
@@ -1054,7 +1105,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
                       {(key, value) => (
                         <button
                           key={key}
-                          className="absolute top-0 bottom-0 w-3 -translate-x-1/2 cursor-ew-resize group"
+                          className="absolute top-0 bottom-0 w-3 [@media(pointer:coarse)]:w-10 -translate-x-1/2 cursor-ew-resize group touch-none"
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();

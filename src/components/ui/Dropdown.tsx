@@ -53,16 +53,16 @@ const Dropdown = <T extends React.Key>({
   const selectedOption = options.find((opt) => opt.value === value) || null;
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!dropdownRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         triggerRef.current?.blur();
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, []);
 
@@ -94,11 +94,17 @@ const Dropdown = <T extends React.Key>({
         return;
       }
       const height = menuRef.current?.offsetHeight ?? 0;
-      const up = trigger.bottom + MENU_GAP + height > window.innerHeight && trigger.top - MENU_GAP - height >= 0;
+      const spaceBelow = window.innerHeight - trigger.bottom - MENU_GAP * 2;
+      const spaceAbove = trigger.top - MENU_GAP * 2;
+      const up = trigger.bottom + MENU_GAP + height > window.innerHeight && spaceAbove > spaceBelow;
+      const maxWidth = Math.max(160, window.innerWidth - MENU_GAP * 2);
+      const width = Math.min(trigger.width, maxWidth);
+      const left = Math.max(MENU_GAP, Math.min(trigger.left, window.innerWidth - width - MENU_GAP));
       setOpensUp(up);
       setMenuStyle({
-        left: trigger.left,
-        width: trigger.width,
+        left,
+        width,
+        maxWidth,
         ...(up ? { bottom: window.innerHeight - trigger.top + MENU_GAP } : { top: trigger.bottom + MENU_GAP }),
       });
     };

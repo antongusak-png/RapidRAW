@@ -40,17 +40,22 @@ export function usePopover(isOpen: boolean, close: () => void, width: number) {
     const place = () => {
       const anchor = anchorRef.current?.getBoundingClientRect();
       if (!anchor) return;
+      const maxWidth = Math.max(180, window.innerWidth - 2 * POPOVER_MARGIN);
+      const effectiveWidth = Math.min(width, maxWidth);
       const height = popoverRef.current?.offsetHeight ?? 0;
-      const left = Math.max(POPOVER_MARGIN, Math.min(anchor.right - width, window.innerWidth - width - POPOVER_MARGIN));
+      const left = Math.max(
+        POPOVER_MARGIN,
+        Math.min(anchor.right - effectiveWidth, window.innerWidth - effectiveWidth - POPOVER_MARGIN),
+      );
       const spaceBelow = window.innerHeight - POPOVER_MARGIN - anchor.bottom - POPOVER_GAP;
       const spaceAbove = anchor.top - POPOVER_GAP - POPOVER_MARGIN;
       const below = height <= spaceBelow;
-      const above = !below && height <= spaceAbove;
-      setRoom(above ? spaceAbove : spaceBelow);
+      const above = !below && (height <= spaceAbove || spaceAbove > spaceBelow);
+      setRoom(Math.max(120, above ? spaceAbove : spaceBelow));
       setPlacement(
         above
-          ? { left, bottom: window.innerHeight - anchor.top + POPOVER_GAP }
-          : { left, top: anchor.bottom + POPOVER_GAP },
+          ? { left, bottom: window.innerHeight - anchor.top + POPOVER_GAP, maxWidth }
+          : { left, top: anchor.bottom + POPOVER_GAP, maxWidth },
       );
     };
     place();
