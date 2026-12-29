@@ -940,9 +940,16 @@
         "mode": "Tryb",
         "normal": "Normalny",
         "normalTooltip": "Maluje maskę z pełną siłą",
+        "pressureOpacity": "Krycie",
+        "pressureOpacityTooltip": "Nacisk → Krycie/Przepływ",
+        "pressureSize": "Rozmiar",
+        "pressureSizeTooltip": "Nacisk → Rozmiar",
         "size": "Rozmiar pędzla",
         "smart": "Inteligentny",
-        "smartTooltip": "Zaznacza tylko obszary podobne do zamalowywanych"
+        "smartTooltip": "Zaznacza tylko obszary podobne do zamalowywanych",
+        "stylus": "Rysik",
+        "tilt": "Nachylenie",
+        "tiltTooltip": "Dynamika nachylenia"
       },
       "comingSoon": "Wkrótce",
       "depthRange": {

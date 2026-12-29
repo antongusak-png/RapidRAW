@@ -940,9 +940,16 @@
         "mode": "Режим",
         "normal": "Обычный",
         "normalTooltip": "Рисует маску в полную силу",
+        "pressureOpacity": "Непрозрачность",
+        "pressureOpacityTooltip": "Нажим → Непрозрачность/Поток",
+        "pressureSize": "Размер",
+        "pressureSizeTooltip": "Нажим → Размер",
         "size": "Размер кисти",
         "smart": "Умный",
-        "smartTooltip": "Выделяет только области, похожие на закрашиваемые"
+        "smartTooltip": "Выделяет только области, похожие на закрашиваемые",
+        "stylus": "Стилус",
+        "tilt": "Наклон",
+        "tiltTooltip": "Динамика наклона"
       },
       "comingSoon": "Скоро",
       "depthRange": {

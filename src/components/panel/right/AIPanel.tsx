@@ -52,6 +52,7 @@ import {
   AI_GENERATIVE_CREATION_TYPES,
   AI_SUB_MASK_COMPONENT_TYPES,
   NewMaskDropZone,
+  StylusDynamicsControls,
 } from './Masks';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
@@ -176,6 +177,7 @@ const BrushTools = ({
           onChange={(tool) => onSettingsChange((s: any) => ({ ...s, tool }))}
         />
       )}
+      <StylusDynamicsControls settings={settings} onSettingsChange={onSettingsChange} />
     </div>
   );
 };

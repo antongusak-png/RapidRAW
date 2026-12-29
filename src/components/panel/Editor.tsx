@@ -40,6 +40,7 @@ import {
 } from '../../utils/cropUtils';
 import EditorToolbar from './editor/EditorToolbar';
 import ImageCanvas, { ImageRegion, MaskOverlayImage } from './editor/ImageCanvas';
+import { isPenSuppressingTouch, markPenDown, markPenHovering } from '../../utils/stylus';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
@@ -304,7 +305,7 @@ export default function Editor({
   const refreshMaskOverlayRef = useRef<() => void>(() => {});
   const animationFrameId = useRef<number | null>(null);
   const physicsFrameId = useRef<number | null>(null);
-  const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const activePointers = useRef<Map<number, { x: number; y: number; pointerType: string }>>(new Map());
   const lastPanPos = useRef<{ x: number; y: number } | null>(null);
   const lastPinch = useRef<{ dist: number; midX: number; midY: number } | null>(null);
   const panVelocityHistory = useRef<{ x: number; y: number; t: number }[]>([]);
@@ -1105,9 +1106,44 @@ export default function Editor({
     setAdjustments,
   ]);
 
+  const canTouchPanDuringBrush =
+    isBrushActive &&
+    !isMaskHovered &&
+    !isMaskTouchInteracting &&
+    !isCropping &&
+    !isWbPickerActive &&
+    !isRelightPickerActive &&
+    !isMixerPickerActive &&
+    !isKeyPickerActive;
+
+  const clearTouchPointers = useCallback(() => {
+    let removed = false;
+    activePointers.current.forEach((entry, id) => {
+      if (entry.pointerType === 'touch') {
+        activePointers.current.delete(id);
+        removed = true;
+      }
+    });
+    if (removed && activePointers.current.size === 0) {
+      lastPanPos.current = null;
+      lastPinch.current = null;
+      panVelocityHistory.current = [];
+      setIsPanningState(false);
+    }
+  }, []);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if ((e.target as HTMLElement).closest('[data-split-divider]')) return;
+
+      if (e.pointerType === 'pen') {
+        markPenDown(true);
+        clearTouchPointers();
+      } else if (e.pointerType === 'touch' && isPenSuppressingTouch()) {
+        clearTouchPointers();
+        return;
+      }
+
       wasPanningDisabledOnDown.current = isPanningDisabled;
       suppressContextMenuRef.current = false;
 
@@ -1179,10 +1215,10 @@ export default function Editor({
 
       panVelocityHistory.current = [];
       mouseDownPos.current = { x: e.clientX, y: e.clientY };
-      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, pointerType: e.pointerType });
 
       if (activePointers.current.size === 1) {
-        if (!isPanningDisabled || isMiddleClick) {
+        if (!isPanningDisabled || isMiddleClick || (isTouch && canTouchPanDuringBrush)) {
           lastPanPos.current = { x: e.clientX, y: e.clientY };
           setIsPanningState(true);
         } else {
@@ -1198,23 +1234,33 @@ export default function Editor({
         };
       }
 
-      if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId);
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop],
+    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop, canTouchPanDuringBrush, clearTouchPointers],
   );
 
   useEffect(() => {
     if (!isPanningDisabled) return;
     if (isMiddleMousePanning.current) return;
     if (activePointers.current.size >= 2) return;
+    const onlyPointer = activePointers.current.size === 1 ? activePointers.current.values().next().value : undefined;
+    if (onlyPointer?.pointerType === 'touch' && canTouchPanDuringBrush) return;
 
     lastPanPos.current = null;
     panVelocityHistory.current = [];
     setIsPanningState(false);
-  }, [isPanningDisabled]);
+  }, [isPanningDisabled, canTouchPanDuringBrush]);
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'pen') {
+        markPenHovering(true);
+        clearTouchPointers();
+      } else if (e.pointerType === 'touch' && isPenSuppressingTouch()) {
+        clearTouchPointers();
+        return;
+      }
+
       if (useEditorStore.getState().isMaskControlHovered) {
         setEditor({ isMaskControlHovered: false });
       }
@@ -1259,9 +1305,10 @@ export default function Editor({
       }
 
       if (!activePointers.current.has(e.pointerId)) return;
-      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, pointerType: e.pointerType });
 
-      const canPan = !isPanningDisabled || isMiddleMousePanning.current;
+      const canPan =
+        !isPanningDisabled || isMiddleMousePanning.current || (e.pointerType === 'touch' && canTouchPanDuringBrush);
 
       if (activePointers.current.size === 1 && lastPanPos.current && isPanningState && canPan) {
         panVelocityHistory.current.push({ x: e.clientX, y: e.clientY, t: performance.now() });
@@ -1317,6 +1364,8 @@ export default function Editor({
       clampToBounds,
       getTransformBounds,
       isPanningDisabled,
+      canTouchPanDuringBrush,
+      clearTouchPointers,
       isPanningState,
       selectedImage,
       adjustments.orientationSteps,
@@ -1330,6 +1379,10 @@ export default function Editor({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'pen') {
+        markPenDown(false);
+      }
+
       if (straightenDragStartRef.current) {
         if (isStraightenDraggingRef.current && straightenDragCurrentRef.current) {
           const correction = calculateStraightenAngle(
@@ -1370,8 +1423,14 @@ export default function Editor({
 
       if (activePointers.current.size === 1) {
         const pts = Array.from(activePointers.current.values());
-        lastPanPos.current = !isPanningDisabled || isMiddleMousePanning.current ? { x: pts[0].x, y: pts[0].y } : null;
-        if (isPanningDisabled && !isMiddleMousePanning.current) {
+        const canContinuePan =
+          !isPanningDisabled ||
+          isMiddleMousePanning.current ||
+          (pts[0].pointerType === 'touch' && canTouchPanDuringBrush);
+        lastPanPos.current = canContinuePan ? { x: pts[0].x, y: pts[0].y } : null;
+        if (canContinuePan) {
+          setIsPanningState(true);
+        } else {
           setIsPanningState(false);
         }
         lastPinch.current = null;
@@ -1404,8 +1463,24 @@ export default function Editor({
         }
       }
     },
-    [getTransformBounds, startPhysicsLoop, handleStraighten, isPanningDisabled],
+    [getTransformBounds, startPhysicsLoop, handleStraighten, isPanningDisabled, canTouchPanDuringBrush],
   );
+
+  const handleContainerPointerEnter = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'pen') {
+        markPenHovering(true);
+        clearTouchPointers();
+      }
+    },
+    [clearTouchPointers],
+  );
+
+  const handleContainerPointerLeave = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'pen') {
+      markPenHovering(false);
+    }
+  }, []);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -2832,9 +2907,11 @@ export default function Editor({
             style={{ cursor: cursorStyle }}
             onContextMenu={handleContextMenu}
             onPointerDownCapture={forwardFromOriginalPane(handlePointerDown)}
+            onPointerEnter={handleContainerPointerEnter}
             onPointerMove={forwardFromOriginalPane(handlePointerMove)}
             onPointerUp={forwardFromOriginalPane(handlePointerUp)}
             onPointerCancel={forwardFromOriginalPane(handlePointerUp)}
+            onPointerLeave={handleContainerPointerLeave}
             onClick={forwardFromOriginalPane(handleClick)}
           >
             {activeCompareView === 'sideBySide' && originalLayer}
@@ -2847,9 +2924,11 @@ export default function Editor({
           onContextMenu={handleContextMenu}
           ref={imageContainerRef}
           onPointerDownCapture={handlePointerDown}
+          onPointerEnter={handleContainerPointerEnter}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onPointerLeave={handleContainerPointerLeave}
           onClick={handleClick}
         >
           {showSpinner && (

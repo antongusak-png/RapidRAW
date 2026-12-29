@@ -64,6 +64,7 @@ import {
   FACE_PARTS,
   MASK_ICON_MAP,
   NewMaskDropZone,
+  StylusDynamicsControls,
 } from './Masks';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
@@ -239,6 +240,7 @@ const BrushTools = ({
         value={settings.tool}
         onChange={(tool) => onSettingsChange((s: any) => ({ ...s, tool }))}
       />
+      <StylusDynamicsControls settings={settings} onSettingsChange={onSettingsChange} />
     </div>
   );
 };

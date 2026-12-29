@@ -846,9 +846,16 @@
         "mode": "Mode",
         "normal": "Normal",
         "normalTooltip": "Paint the mask at full strength",
+        "pressureOpacity": "Opacity",
+        "pressureOpacityTooltip": "Pressure → Opacity/Flow",
+        "pressureSize": "Size",
+        "pressureSizeTooltip": "Pressure → Size",
         "size": "Brush Size",
         "smart": "Smart",
-        "smartTooltip": "Select only areas similar to where you paint"
+        "smartTooltip": "Select only areas similar to where you paint",
+        "stylus": "Stylus",
+        "tilt": "Tilt",
+        "tiltTooltip": "Tilt Dynamics"
       },
       "comingSoon": "Coming Soon",
       "depthRange": {

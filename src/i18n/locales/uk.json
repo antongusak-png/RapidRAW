@@ -940,9 +940,16 @@
         "mode": "Режим",
         "normal": "Простий",
         "normalTooltip": "Малює маску з повною силою",
+        "pressureOpacity": "Непрозорість",
+        "pressureOpacityTooltip": "Натиск → Непрозорість/Потік",
+        "pressureSize": "Розмір",
+        "pressureSizeTooltip": "Натиск → Розмір",
         "size": "Розмір пензля",
         "smart": "Розумний",
-        "smartTooltip": "Виділяє лише області, схожі на ті, по яких ви малюєте"
+        "smartTooltip": "Виділяє лише області, схожі на ті, по яких ви малюєте",
+        "stylus": "Стилус",
+        "tilt": "Нахил",
+        "tiltTooltip": "Динаміка нахилу"
       },
       "comingSoon": "Незабаром",
       "depthRange": {

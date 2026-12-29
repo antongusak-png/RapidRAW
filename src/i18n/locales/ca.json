@@ -893,9 +893,16 @@
         "mode": "Mode",
         "normal": "Normal",
         "normalTooltip": "Pinta la màscara a plena intensitat",
+        "pressureOpacity": "Opacitat",
+        "pressureOpacityTooltip": "Pressió → Opacitat/Flux",
+        "pressureSize": "Mida",
+        "pressureSizeTooltip": "Pressió → Mida",
         "size": "Mida del pinzell",
         "smart": "Intel·ligent",
-        "smartTooltip": "Selecciona només les zones semblants a on pintes"
+        "smartTooltip": "Selecciona només les zones semblants a on pintes",
+        "stylus": "Llapis",
+        "tilt": "Inclinació",
+        "tiltTooltip": "Dinàmica d'inclinació"
       },
       "comingSoon": "Aviat disponible",
       "depthRange": {

@@ -846,9 +846,16 @@
         "mode": "Modus",
         "normal": "Normal",
         "normalTooltip": "Malt die Maske mit voller Stärke",
+        "pressureOpacity": "Deckkraft",
+        "pressureOpacityTooltip": "Druck → Deckkraft/Fluss",
+        "pressureSize": "Größe",
+        "pressureSizeTooltip": "Druck → Größe",
         "size": "Pinselgröße",
         "smart": "Smart",
-        "smartTooltip": "Wählt nur Bereiche aus, die den übermalten ähneln"
+        "smartTooltip": "Wählt nur Bereiche aus, die den übermalten ähneln",
+        "stylus": "Stift",
+        "tilt": "Neigung",
+        "tiltTooltip": "Neigungsdynamik"
       },
       "comingSoon": "Demnächst",
       "depthRange": {

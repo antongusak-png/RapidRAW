@@ -15,6 +15,9 @@ export interface BrushSettings {
   feather: number;
   size: number;
   tool: ToolType;
+  pressureSize?: boolean;
+  pressureOpacity?: boolean;
+  tiltDynamics?: boolean;
 }
 
 export interface Preset {

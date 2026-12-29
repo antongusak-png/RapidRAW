@@ -846,9 +846,16 @@
         "mode": "Mod",
         "normal": "Normal",
         "normalTooltip": "Maskeyi tam güçle boyar",
+        "pressureOpacity": "Opaklık",
+        "pressureOpacityTooltip": "Basınç → Opaklık/Akış",
+        "pressureSize": "Boyut",
+        "pressureSizeTooltip": "Basınç → Boyut",
         "size": "Fırça Boyutu",
         "smart": "Akıllı",
-        "smartTooltip": "Yalnızca boyadığınız yerlere benzeyen alanları seçer"
+        "smartTooltip": "Yalnızca boyadığınız yerlere benzeyen alanları seçer",
+        "stylus": "Kalem",
+        "tilt": "Eğim",
+        "tiltTooltip": "Eğim Dinamiği"
       },
       "comingSoon": "Çok Yakında",
       "depthRange": {

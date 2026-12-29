@@ -893,9 +893,16 @@
         "mode": "Mode",
         "normal": "Normal",
         "normalTooltip": "Peint le masque à pleine intensité",
+        "pressureOpacity": "Opacité",
+        "pressureOpacityTooltip": "Pression → Opacité/Flux",
+        "pressureSize": "Taille",
+        "pressureSizeTooltip": "Pression → Taille",
         "size": "Taille du pinceau",
         "smart": "Intelligent",
-        "smartTooltip": "Sélectionne uniquement les zones semblables à celles que vous peignez"
+        "smartTooltip": "Sélectionne uniquement les zones semblables à celles que vous peignez",
+        "stylus": "Stylet",
+        "tilt": "Inclinaison",
+        "tiltTooltip": "Dynamique d'inclinaison"
       },
       "comingSoon": "Bientôt disponible",
       "depthRange": {

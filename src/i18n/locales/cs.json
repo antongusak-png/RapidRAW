@@ -940,9 +940,16 @@
         "mode": "Režim",
         "normal": "Normální",
         "normalTooltip": "Maluje masku plnou silou",
+        "pressureOpacity": "Krytí",
+        "pressureOpacityTooltip": "Přítlak → Krytí/Průtok",
+        "pressureSize": "Velikost",
+        "pressureSizeTooltip": "Přítlak → Velikost",
         "size": "Velikost štětce",
         "smart": "Chytrý",
-        "smartTooltip": "Vybere jen oblasti podobné těm, přes které malujete"
+        "smartTooltip": "Vybere jen oblasti podobné těm, přes které malujete",
+        "stylus": "Stylus",
+        "tilt": "Náklon",
+        "tiltTooltip": "Dynamika náklonu"
       },
       "comingSoon": "Již brzy",
       "depthRange": {

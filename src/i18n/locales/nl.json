@@ -846,9 +846,16 @@
         "mode": "Modus",
         "normal": "Normaal",
         "normalTooltip": "Schildert het masker op volle sterkte",
+        "pressureOpacity": "Dekking",
+        "pressureOpacityTooltip": "Druk → Dekking/Stroom",
+        "pressureSize": "Grootte",
+        "pressureSizeTooltip": "Druk → Grootte",
         "size": "Penseelgrootte",
         "smart": "Slim",
-        "smartTooltip": "Selecteert alleen gebieden die lijken op waar je overheen schildert"
+        "smartTooltip": "Selecteert alleen gebieden die lijken op waar je overheen schildert",
+        "stylus": "Stylus",
+        "tilt": "Kanteling",
+        "tiltTooltip": "Kantelingsdynamiek"
       },
       "comingSoon": "Binnenkort beschikbaar",
       "depthRange": {

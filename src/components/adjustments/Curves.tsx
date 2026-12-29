@@ -448,8 +448,32 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     draggingIndexRef.current = draggingPointIndex;
   }, [draggingPointIndex, draggingSplitKey, onDragStateChange]);
 
+  const curveBoxRef = useRef<HTMLDivElement>(null);
+  const penPointerIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const curveBox = curveBoxRef.current;
+    if (!curveBox) return;
+
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (penPointerIdRef.current !== null && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    curveBox.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      curveBox.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, []);
+
   useEffect(() => {
     const handleMove = (e: any) => {
+      if (penPointerIdRef.current !== null && !('pointerId' in e)) {
+        if (e.touches && e.cancelable) e.preventDefault();
+        return;
+      }
+      if ('pointerId' in e && (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current)) return;
       if (e.touches && e.touches.length === 0) return;
 
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -542,6 +566,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     };
 
     const handleUp = () => {
+      penPointerIdRef.current = null;
       setDraggingPointIndex(null);
       setDraggingSplitKey(null);
       draggingIndexRef.current = null;
@@ -551,20 +576,36 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
       onDragStateChange?.(false);
     };
 
+    const handleLegacyUp = () => {
+      if (penPointerIdRef.current !== null) return;
+      handleUp();
+    };
+
+    const handlePenUp = (e: PointerEvent) => {
+      if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+      handleUp();
+    };
+
     if (draggingPointIndex !== null || draggingSplitKey !== null) {
+      window.addEventListener('pointermove', handleMove, { passive: false });
+      window.addEventListener('pointerup', handlePenUp);
+      window.addEventListener('pointercancel', handlePenUp);
       window.addEventListener('mousemove', handleMove, { passive: false });
-      window.addEventListener('mouseup', handleUp);
+      window.addEventListener('mouseup', handleLegacyUp);
       window.addEventListener('touchmove', handleMove, { passive: false });
-      window.addEventListener('touchend', handleUp);
-      window.addEventListener('touchcancel', handleUp);
+      window.addEventListener('touchend', handleLegacyUp);
+      window.addEventListener('touchcancel', handleLegacyUp);
     }
 
     return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handlePenUp);
+      window.removeEventListener('pointercancel', handlePenUp);
       window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('mouseup', handleLegacyUp);
       window.removeEventListener('touchmove', handleMove);
-      window.removeEventListener('touchend', handleUp);
-      window.removeEventListener('touchcancel', handleUp);
+      window.removeEventListener('touchend', handleLegacyUp);
+      window.removeEventListener('touchcancel', handleLegacyUp);
     };
   }, [draggingPointIndex, draggingSplitKey, isParametricMode]);
 
@@ -582,7 +623,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
   const color = CHANNEL_COLORS[activeChannel];
 
   const handlePointStart = (e: any, index: number) => {
-    if (isParametricMode || e.button === 2) return;
+    if (isParametricMode || e.button === 2 || penPointerIdRef.current !== null) return;
     if (!e.touches) e.preventDefault();
     e.stopPropagation();
 
@@ -616,8 +657,79 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
 
   const pendingTouchRef = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null);
 
+  const handleContainerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isParametricMode || e.pointerType !== 'pen' || (e.button !== 0 && e.button !== 5)) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    pendingTouchRef.current = null;
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    const rect = svg.getBoundingClientRect();
+
+    let nearestIndex = -1;
+    let nearestDistance = Infinity;
+    activePoints.forEach((p: Coord, i: number) => {
+      const px = rect.left + (p.x / 255) * rect.width;
+      const py = rect.top + ((255 - p.y) / 255) * rect.height;
+      const distance = Math.hypot(clientX - px, clientY - py);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = i;
+      }
+    });
+
+    if (nearestIndex !== -1 && nearestDistance <= Math.max(POINT_HIT_RADIUS_PX, 18)) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      penPointerIdRef.current = e.pointerId;
+      lastPointerRef.current = { x: clientX, y: clientY };
+      accumulatedPointRef.current = { ...activePoints[nearestIndex] };
+      onDragStateChange?.(true);
+      setLocalPoints(activePoints);
+      localPointsRef.current = activePoints;
+      setDraggingPointIndex(nearestIndex);
+      draggingIndexRef.current = nearestIndex;
+      return;
+    }
+
+    const x = Math.max(0, Math.min(255, ((clientX - rect.left) / rect.width) * 255));
+    const y = Math.max(0, Math.min(255, 255 - ((clientY - rect.top) / rect.height) * 255));
+
+    if (activePoints.some((p: Coord) => Math.abs(p.x - x) < MIN_POINT_GAP_X)) {
+      return;
+    }
+
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    penPointerIdRef.current = e.pointerId;
+    onDragStateChange?.(true);
+
+    const newPoints = [...activePoints, { x, y }].sort((a: Coord, b: Coord) => a.x - b.x);
+    const newPointIndex = newPoints.findIndex((p: Coord) => p.x === x && p.y === y);
+
+    lastPointerRef.current = { x: clientX, y: clientY };
+    accumulatedPointRef.current = { x, y };
+
+    setLocalPoints(newPoints);
+    localPointsRef.current = newPoints;
+    setAdjustments((prev) => ({
+      ...prev,
+      curves: { ...prev.curves, [activeChannel]: newPoints },
+    }));
+    setDraggingPointIndex(newPointIndex);
+    draggingIndexRef.current = newPointIndex;
+  };
+
   const handleContainerStart = (e: any) => {
-    if (isParametricMode || (!e.touches && e.button !== 0) || e.target.tagName === 'circle') return;
+    if (
+      penPointerIdRef.current !== null ||
+      isParametricMode ||
+      (!e.touches && e.button !== 0) ||
+      e.target.tagName === 'circle'
+    )
+      return;
 
     const svg = svgRef.current;
     if (!svg) return;
@@ -907,6 +1019,21 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
       .filter((channel) => parametricCurves[channel]?.[key] !== DEFAULT_PARAMETRIC_CURVE_SETTINGS[key])
       .map((channel) => ({ channel, color: CHANNEL_COLORS[channel], value: parametricCurves[channel][key] }));
 
+  const handlePenPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    penPointerIdRef.current = null;
+    setDraggingPointIndex(null);
+    setDraggingSplitKey(null);
+    draggingIndexRef.current = null;
+    localPointsRef.current = null;
+    setLocalParametricSettings(null);
+    localParametricSettingsRef.current = null;
+    onDragStateChange?.(false);
+  };
+
   if (!activePoints) {
     return (
       <Text
@@ -974,8 +1101,12 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
 
       <div className="relative">
         <div
+          ref={curveBoxRef}
           className="w-full aspect-square bg-surface-secondary p-1 rounded-md relative"
           style={{ touchAction: draggingPointIndex !== null ? 'none' : 'pan-y' }}
+          onPointerDown={handleContainerPointerDown}
+          onPointerUp={handlePenPointerEnd}
+          onPointerCancel={handlePenPointerEnd}
           onMouseDown={handleContainerStart}
           onTouchStart={handleContainerStart}
           onTouchMove={handleContainerTouchMove}
@@ -1106,7 +1237,21 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
                         <button
                           key={key}
                           className="absolute top-0 bottom-0 w-3 [@media(pointer:coarse)]:w-10 -translate-x-1/2 cursor-ew-resize group touch-none"
+                          onPointerDown={(e) => {
+                            if (e.pointerType !== 'pen' || (e.button !== 0 && e.button !== 5)) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            e.currentTarget.setPointerCapture?.(e.pointerId);
+                            penPointerIdRef.current = e.pointerId;
+                            lastPointerRef.current = { x: e.clientX, y: e.clientY };
+                            accumulatedSplitRef.current = value;
+                            localParametricSettingsRef.current = { ...activeParametricSettings };
+                            setDraggingSplitKey(key);
+                          }}
+                          onPointerUp={handlePenPointerEnd}
+                          onPointerCancel={handlePenPointerEnd}
                           onMouseDown={(e) => {
+                            if (penPointerIdRef.current !== null) return;
                             e.preventDefault();
                             e.stopPropagation();
                             lastPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -1115,6 +1260,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
                             setDraggingSplitKey(key);
                           }}
                           onTouchStart={(e) => {
+                            if (penPointerIdRef.current !== null) return;
                             e.preventDefault();
                             e.stopPropagation();
                             lastPointerRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };

@@ -1034,9 +1034,16 @@
         "mode": "الوضع",
         "normal": "عادي",
         "normalTooltip": "ارسم القناع بكامل قوته",
+        "pressureOpacity": "الشفافية",
+        "pressureOpacityTooltip": "الضغط ← الشفافية/التدفق",
+        "pressureSize": "الحجم",
+        "pressureSizeTooltip": "الضغط ← الحجم",
         "size": "حجم الفرشاة",
         "smart": "ذكي",
-        "smartTooltip": "حدد فقط المناطق المشابهة لما ترسم فوقه"
+        "smartTooltip": "حدد فقط المناطق المشابهة لما ترسم فوقه",
+        "stylus": "القلم",
+        "tilt": "الإمالة",
+        "tiltTooltip": "ديناميكيات الإمالة"
       },
       "comingSoon": "قريبًا",
       "depthRange": {

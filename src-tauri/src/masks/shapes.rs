@@ -114,6 +114,16 @@ impl Default for LinearMaskParameters {
 pub struct Point {
     pub x: f64,
     pub y: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub o: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ax: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub an: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -176,7 +186,11 @@ fn stroke_bounds(
     let mut min_y = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
     let mut max_y = f32::NEG_INFINITY;
-    let r_pad = radius.ceil() + 2.0;
+    let max_radius_scale = points
+        .iter()
+        .filter_map(|p| p.r)
+        .fold(1.0_f32, |acc, v| acc.max(v.clamp(0.05, 2.0)));
+    let r_pad = (radius * max_radius_scale).ceil() + 2.0;
 
     for p in points {
         let px = p.x as f32 * scale - crop_offset.0;
@@ -205,6 +219,264 @@ fn stroke_bounds(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn eval_dynamic_stamp(
+    vx: f32,
+    vy: f32,
+    radius: f32,
+    opacity: f32,
+    feather: f32,
+    aspect: f32,
+    angle: f32,
+) -> f32 {
+    if radius <= 0.0 || opacity <= 0.0 {
+        return 0.0;
+    }
+    let dist = if aspect < 0.999 {
+        let (sin_a, cos_a) = angle.sin_cos();
+        let major = vx * cos_a + vy * sin_a;
+        let minor = (-vx * sin_a + vy * cos_a) / aspect;
+        (major * major + minor * minor).sqrt()
+    } else {
+        (vx * vx + vy * vy).sqrt()
+    };
+    if dist > radius {
+        return 0.0;
+    }
+    let inner_radius = radius * (1.0 - feather);
+    let coverage = if dist <= inner_radius {
+        1.0
+    } else {
+        let feather_range = (radius - inner_radius).max(0.01);
+        let u = ((dist - inner_radius) / feather_range).clamp(0.0, 1.0);
+        1.0 - (u * u * (3.0 - 2.0 * u))
+    };
+    coverage * opacity
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_dynamic_stroke_layer_parallel(
+    points: &[Point],
+    radius: f32,
+    feather: f32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    layer_offset: (f32, f32),
+    bb_w: u32,
+    bb_h: u32,
+) -> GrayImage {
+    let mut out_pixels = vec![0u8; (bb_w * bb_h) as usize];
+    if points.is_empty() || radius <= 0.0 {
+        return GrayImage::from_raw(bb_w, bb_h, out_pixels).unwrap();
+    }
+
+    struct DynamicSegment {
+        x1: f32,
+        y1: f32,
+        dx: f32,
+        dy: f32,
+        len_sq: f32,
+        r1: f32,
+        dr: f32,
+        o1: f32,
+        do_val: f32,
+        f1: f32,
+        df: f32,
+        ax1: f32,
+        dax: f32,
+        an1: f32,
+        dan: f32,
+        bounds_left: i32,
+        bounds_right: i32,
+        bounds_top: i32,
+        bounds_bottom: i32,
+    }
+
+    let base_feather = feather.clamp(0.0, 1.0);
+    let mut segments = Vec::with_capacity(points.len().saturating_sub(1));
+    for pair in points.windows(2) {
+        let x1 = pair[0].x as f32 * scale - crop_offset.0 - layer_offset.0;
+        let y1 = pair[0].y as f32 * scale - crop_offset.1 - layer_offset.1;
+        let x2 = pair[1].x as f32 * scale - crop_offset.0 - layer_offset.0;
+        let y2 = pair[1].y as f32 * scale - crop_offset.1 - layer_offset.1;
+
+        let r1 = radius * pair[0].r.unwrap_or(1.0).clamp(0.05, 2.0);
+        let r2 = radius * pair[1].r.unwrap_or(1.0).clamp(0.05, 2.0);
+        let max_r = r1.max(r2);
+
+        let left = ((x1.min(x2) - max_r).floor() as i32).max(0);
+        let right = ((x1.max(x2) + max_r).ceil() as i32).min(bb_w as i32 - 1);
+        let top = ((y1.min(y2) - max_r).floor() as i32).max(0);
+        let bottom = ((y1.max(y2) + max_r).ceil() as i32).min(bb_h as i32 - 1);
+
+        if left > right || top > bottom {
+            continue;
+        }
+
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let len_sq = dx * dx + dy * dy;
+
+        let o1 = pair[0].o.unwrap_or(1.0).clamp(0.0, 1.0);
+        let o2 = pair[1].o.unwrap_or(1.0).clamp(0.0, 1.0);
+        let f1 = pair[0].f.unwrap_or(base_feather).clamp(0.0, 1.0);
+        let f2 = pair[1].f.unwrap_or(base_feather).clamp(0.0, 1.0);
+        let ax1 = pair[0].ax.unwrap_or(1.0).clamp(0.35, 1.0);
+        let ax2 = pair[1].ax.unwrap_or(1.0).clamp(0.35, 1.0);
+        let an1 = pair[0].an.unwrap_or(0.0);
+        let an2 = pair[1].an.unwrap_or(an1);
+        let mut dan = an2 - an1;
+        if dan > PI {
+            dan -= 2.0 * PI;
+        } else if dan < -PI {
+            dan += 2.0 * PI;
+        }
+
+        segments.push(DynamicSegment {
+            x1,
+            y1,
+            dx,
+            dy,
+            len_sq,
+            r1,
+            dr: r2 - r1,
+            o1,
+            do_val: o2 - o1,
+            f1,
+            df: f2 - f1,
+            ax1,
+            dax: ax2 - ax1,
+            an1,
+            dan,
+            bounds_left: left,
+            bounds_right: right,
+            bounds_top: top,
+            bounds_bottom: bottom,
+        });
+    }
+
+    struct DynamicPoint {
+        x: f32,
+        y: f32,
+        r: f32,
+        o: f32,
+        f: f32,
+        ax: f32,
+        an: f32,
+        left: i32,
+        right: i32,
+        top: i32,
+        bottom: i32,
+    }
+
+    let mut single_point: Option<DynamicPoint> = None;
+    if segments.is_empty() && !points.is_empty() {
+        let p = &points[0];
+        let x = p.x as f32 * scale - crop_offset.0 - layer_offset.0;
+        let y = p.y as f32 * scale - crop_offset.1 - layer_offset.1;
+        let r = radius * p.r.unwrap_or(1.0).clamp(0.05, 2.0);
+        let left = ((x - r).floor() as i32).max(0);
+        let right = ((x + r).ceil() as i32).min(bb_w as i32 - 1);
+        let top = ((y - r).floor() as i32).max(0);
+        let bottom = ((y + r).ceil() as i32).min(bb_h as i32 - 1);
+        if left <= right && top <= bottom {
+            single_point = Some(DynamicPoint {
+                x,
+                y,
+                r,
+                o: p.o.unwrap_or(1.0).clamp(0.0, 1.0),
+                f: p.f.unwrap_or(base_feather).clamp(0.0, 1.0),
+                ax: p.ax.unwrap_or(1.0).clamp(0.35, 1.0),
+                an: p.an.unwrap_or(0.0),
+                left,
+                right,
+                top,
+                bottom,
+            });
+        }
+    }
+
+    out_pixels
+        .par_chunks_mut(bb_w as usize)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let py = y as f32;
+            let y_i32 = y as i32;
+
+            let mut active_segments = Vec::new();
+            for seg in &segments {
+                if y_i32 >= seg.bounds_top && y_i32 <= seg.bounds_bottom {
+                    active_segments.push(seg);
+                }
+            }
+
+            let is_point_active = if let Some(pt) = &single_point {
+                y_i32 >= pt.top && y_i32 <= pt.bottom
+            } else {
+                false
+            };
+
+            if active_segments.is_empty() && !is_point_active {
+                return;
+            }
+
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let px = x as f32;
+                let x_i32 = x as i32;
+                let mut max_intensity = 0.0_f32;
+
+                for seg in &active_segments {
+                    if x_i32 >= seg.bounds_left && x_i32 <= seg.bounds_right {
+                        let t = if seg.len_sq < 0.0001 {
+                            0.0
+                        } else {
+                            (((px - seg.x1) * seg.dx + (py - seg.y1) * seg.dy) / seg.len_sq)
+                                .clamp(0.0, 1.0)
+                        };
+                        let proj_x = seg.x1 + t * seg.dx;
+                        let proj_y = seg.y1 + t * seg.dy;
+                        let intensity = eval_dynamic_stamp(
+                            px - proj_x,
+                            py - proj_y,
+                            seg.r1 + t * seg.dr,
+                            seg.o1 + t * seg.do_val,
+                            seg.f1 + t * seg.df,
+                            seg.ax1 + t * seg.dax,
+                            seg.an1 + t * seg.dan,
+                        );
+                        if intensity > max_intensity {
+                            max_intensity = intensity;
+                        }
+                    }
+                }
+
+                if is_point_active {
+                    let pt = single_point.as_ref().unwrap();
+                    if x_i32 >= pt.left && x_i32 <= pt.right {
+                        let intensity = eval_dynamic_stamp(
+                            px - pt.x,
+                            py - pt.y,
+                            pt.r,
+                            pt.o,
+                            pt.f,
+                            pt.ax,
+                            pt.an,
+                        );
+                        if intensity > max_intensity {
+                            max_intensity = intensity;
+                        }
+                    }
+                }
+
+                if max_intensity > 0.0 {
+                    *pixel = (max_intensity.clamp(0.0, 1.0) * 255.0).round() as u8;
+                }
+            }
+        });
+
+    GrayImage::from_raw(bb_w, bb_h, out_pixels).unwrap()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_stroke_layer_parallel(
     points: &[Point],
     radius: f32,
@@ -215,6 +487,22 @@ fn render_stroke_layer_parallel(
     bb_w: u32,
     bb_h: u32,
 ) -> GrayImage {
+    let has_dynamics = points
+        .iter()
+        .any(|p| p.r.is_some() || p.o.is_some() || p.f.is_some() || p.ax.is_some());
+    if has_dynamics {
+        return render_dynamic_stroke_layer_parallel(
+            points,
+            radius,
+            feather,
+            scale,
+            crop_offset,
+            layer_offset,
+            bb_w,
+            bb_h,
+        );
+    }
+
     let mut out_pixels = vec![0u8; (bb_w * bb_h) as usize];
     if points.is_empty() || radius <= 0.0 {
         return GrayImage::from_raw(bb_w, bb_h, out_pixels).unwrap();

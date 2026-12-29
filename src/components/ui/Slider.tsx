@@ -130,6 +130,7 @@ const Slider = ({
     startPosition: number;
   } | null>(null);
   const suppressTouchChangeRef = useRef(false);
+  const penPointerIdRef = useRef<number | null>(null);
   const isWheelActivelyChangingRef = useRef(false);
   const wheelTimeoutRef = useRef<number | undefined>(undefined);
   const dragFrameRef = useRef<number | undefined>(undefined);
@@ -316,7 +317,22 @@ const Slider = ({
     };
   }, []);
 
-  // Handle Dragging
+  useEffect(() => {
+    const inputEl = rangeInputRef.current;
+    if (!inputEl) return;
+
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (penPointerIdRef.current !== null && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    inputEl.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      inputEl.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isDragging || disabled) return;
 
@@ -337,20 +353,7 @@ const Slider = ({
       onChangeRef.current({ target: { value: nextValue } });
     };
 
-    const handlePointerMove = (e: MouseEvent | TouchEvent) => {
-      let clientX: number;
-      let shiftKey: boolean;
-
-      if ('touches' in e) {
-        if (e.touches.length === 0) return;
-        clientX = e.touches[0].clientX;
-        shiftKey = hasFineAdjustmentModifier(e);
-        if (e.cancelable) e.preventDefault();
-      } else {
-        clientX = (e as MouseEvent).clientX;
-        shiftKey = hasFineAdjustmentModifier(e);
-      }
-
+    const applyDragClientX = (clientX: number, shiftKey: boolean) => {
       const deltaX = clientX - lastPointerXRef.current;
       const { min: curMin, max: curMax } = rangeRef.current;
 
@@ -373,25 +376,67 @@ const Slider = ({
       }
     };
 
-    const handlePointerUp = () => {
+    const handlePointerMove = (e: MouseEvent | TouchEvent) => {
+      if (penPointerIdRef.current !== null) {
+        if ('touches' in e && e.cancelable) e.preventDefault();
+        return;
+      }
+      let clientX: number;
+      let shiftKey: boolean;
+
+      if ('touches' in e) {
+        if (e.touches.length === 0) return;
+        clientX = e.touches[0].clientX;
+        shiftKey = hasFineAdjustmentModifier(e);
+        if (e.cancelable) e.preventDefault();
+      } else {
+        clientX = (e as MouseEvent).clientX;
+        shiftKey = hasFineAdjustmentModifier(e);
+      }
+
+      applyDragClientX(clientX, shiftKey);
+    };
+
+    const handlePenMove = (e: PointerEvent) => {
+      if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+      if (e.cancelable) e.preventDefault();
+      applyDragClientX(e.clientX, hasFineAdjustmentModifier(e));
+    };
+
+    const finishDrag = () => {
+      if (!isDraggingRef.current) return;
+      isDraggingRef.current = false;
       if (dragFrameRef.current !== undefined) {
         cancelAnimationFrame(dragFrameRef.current);
+        dragFrameRef.current = undefined;
       }
       flushDragValue();
       lastUpTime.current = Date.now();
       pendingTouchRef.current = null;
       suppressTouchChangeRef.current = false;
-      if (isDragging) {
-        onPointerUp?.();
-      }
+      penPointerIdRef.current = null;
+      onPointerUp?.();
       setIsDragging(false);
     };
 
+    const handleLegacyUp = () => {
+      if (penPointerIdRef.current !== null) return;
+      finishDrag();
+    };
+
+    const handlePenUp = (e: PointerEvent) => {
+      if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+      finishDrag();
+    };
+
+    window.addEventListener('pointermove', handlePenMove, { passive: false });
+    window.addEventListener('pointerup', handlePenUp);
+    window.addEventListener('pointercancel', handlePenUp);
     window.addEventListener('mousemove', handlePointerMove, { passive: false });
-    window.addEventListener('mouseup', handlePointerUp);
+    window.addEventListener('mouseup', handleLegacyUp);
     window.addEventListener('touchmove', handlePointerMove, { passive: false });
-    window.addEventListener('touchend', handlePointerUp);
-    window.addEventListener('touchcancel', handlePointerUp);
+    window.addEventListener('touchend', handleLegacyUp);
+    window.addEventListener('touchcancel', handleLegacyUp);
 
     return () => {
       if (dragFrameRef.current !== undefined) {
@@ -399,11 +444,14 @@ const Slider = ({
         dragFrameRef.current = undefined;
       }
       pendingDragValueRef.current = null;
+      window.removeEventListener('pointermove', handlePenMove);
+      window.removeEventListener('pointerup', handlePenUp);
+      window.removeEventListener('pointercancel', handlePenUp);
       window.removeEventListener('mousemove', handlePointerMove);
-      window.removeEventListener('mouseup', handlePointerUp);
+      window.removeEventListener('mouseup', handleLegacyUp);
       window.removeEventListener('touchmove', handlePointerMove);
-      window.removeEventListener('touchend', handlePointerUp);
-      window.removeEventListener('touchcancel', handlePointerUp);
+      window.removeEventListener('touchend', handleLegacyUp);
+      window.removeEventListener('touchcancel', handleLegacyUp);
     };
   }, [disabled, isDragging]);
 
@@ -497,8 +545,55 @@ const Slider = ({
     }
   };
 
+  const handleRangePointerDown = (e: React.PointerEvent<HTMLInputElement>) => {
+    if (disabled || e.pointerType !== 'pen' || (e.button !== 0 && e.button !== 5)) return;
+
+    if (Date.now() - lastUpTime.current < DOUBLE_CLICK_THRESHOLD_MS) {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    penPointerIdRef.current = e.pointerId;
+    pendingTouchRef.current = null;
+    suppressTouchChangeRef.current = true;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const rawPosition = minPosition + fraction * (maxPosition - minPosition);
+    const snappedValue = snapToStep(scale.fromPosition(rawPosition));
+
+    accumulatedValueRef.current = rawPosition;
+    lastPointerXRef.current = e.clientX;
+    lastEmittedValueRef.current = snappedValue;
+
+    isDraggingRef.current = true;
+    setIsDragging(true);
+    setDisplayValue(snappedValue);
+    setInputValue(String(snappedValue));
+    onChange({ target: { value: snappedValue } });
+  };
+
+  const handleRangePointerEnd = (e: React.PointerEvent<HTMLInputElement>) => {
+    if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    penPointerIdRef.current = null;
+    pendingTouchRef.current = null;
+    suppressTouchChangeRef.current = false;
+    lastUpTime.current = Date.now();
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      onPointerUp?.();
+    }
+    setIsDragging(false);
+  };
+
   const handleMouseDown = (e: React.MouseEvent<HTMLInputElement>) => {
-    if (disabled) return;
+    if (disabled || penPointerIdRef.current !== null) return;
 
     if (Date.now() - lastUpTime.current < DOUBLE_CLICK_THRESHOLD_MS) {
       e.preventDefault();
@@ -522,7 +617,7 @@ const Slider = ({
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLInputElement>) => {
-    if (disabled) return;
+    if (disabled || penPointerIdRef.current !== null) return;
 
     if (e.touches.length === 0) return;
 
@@ -791,6 +886,9 @@ const Slider = ({
           onChange={handleChange}
           onDoubleClick={handleReset}
           onKeyDown={handleRangeKeyDown}
+          onPointerDown={handleRangePointerDown}
+          onPointerUp={handleRangePointerEnd}
+          onPointerCancel={handleRangePointerEnd}
           onMouseDown={handleMouseDown}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}

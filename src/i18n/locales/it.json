@@ -893,9 +893,16 @@
         "mode": "Modalità",
         "normal": "Normale",
         "normalTooltip": "Dipinge la maschera a piena intensità",
+        "pressureOpacity": "Opacità",
+        "pressureOpacityTooltip": "Pressione → Opacità/Flusso",
+        "pressureSize": "Dimensione",
+        "pressureSizeTooltip": "Pressione → Dimensione",
         "size": "Dimensione Pennello",
         "smart": "Smart",
-        "smartTooltip": "Seleziona solo le aree simili a quelle su cui dipingi"
+        "smartTooltip": "Seleziona solo le aree simili a quelle su cui dipingi",
+        "stylus": "Stilo",
+        "tilt": "Inclinazione",
+        "tiltTooltip": "Dinamica inclinazione"
       },
       "comingSoon": "Prossimamente",
       "depthRange": {

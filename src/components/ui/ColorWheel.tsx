@@ -99,6 +99,7 @@ const ColorWheel = ({
 
   useEffect(() => {
     const handleInteractionEnd = () => {
+      if (penPointerIdRef.current !== null) return;
       setIsWheelDragging(false);
       onDragStateChange?.(isSliderDragging);
     };
@@ -124,6 +125,7 @@ const ColorWheel = ({
   const onDragStateChangeRef = useRef(onDragStateChange);
   onDragStateChangeRef.current = onDragStateChange;
   const pendingWheelTouchRef = useRef<{ startX: number; startY: number } | null>(null);
+  const penPointerIdRef = useRef<number | null>(null);
 
   const applyWheelClientPoint = (clientX: number, clientY: number) => {
     const sizer = sizerRef.current;
@@ -145,6 +147,10 @@ const ColorWheel = ({
     if (!wrapper) return;
 
     const onNativeTouchMove = (e: TouchEvent) => {
+      if (penPointerIdRef.current !== null) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
       if (e.touches.length !== 1) return;
       const touch = e.touches[0];
       if (isWheelDraggingRef.current) {
@@ -229,8 +235,37 @@ const ColorWheel = ({
     setIsWheelDragging(true);
   };
 
+  const handleWheelPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'pen' || (e.button !== 0 && e.button !== 5)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    penPointerIdRef.current = e.pointerId;
+    pendingWheelTouchRef.current = null;
+    isWheelDraggingRef.current = true;
+    handleDragStart();
+    applyWheelClientPoint(e.clientX, e.clientY);
+  };
+
+  const handleWheelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    e.preventDefault();
+    applyWheelClientPoint(e.clientX, e.clientY);
+  };
+
+  const handleWheelPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    penPointerIdRef.current = null;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    isWheelDraggingRef.current = false;
+    setIsWheelDragging(false);
+    onDragStateChangeRef.current?.(isSliderDragging);
+  };
+
   const handleWheelTouchStartCapture = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (penPointerIdRef.current !== null || e.touches.length !== 1) return;
     e.stopPropagation();
     const touch = e.touches[0];
     const sizer = sizerRef.current;
@@ -326,9 +361,13 @@ const ColorWheel = ({
           <div
             ref={wheelWrapperRef}
             className="absolute inset-0 rounded-full cursor-pointer"
-            style={{ touchAction: 'pan-y' }}
+            style={{ touchAction: isWheelDragging ? 'none' : 'pan-y' }}
             onDoubleClick={handleReset}
             {...ctrlClickMenuGuard}
+            onPointerDownCapture={handleWheelPointerDownCapture}
+            onPointerMove={handleWheelPointerMove}
+            onPointerUp={handleWheelPointerEnd}
+            onPointerCancel={handleWheelPointerEnd}
             onMouseDownCapture={handleDragStart}
             onTouchStartCapture={handleWheelTouchStartCapture}
             onTouchEnd={handleWheelTouchEnd}

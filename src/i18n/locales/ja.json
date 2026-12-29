@@ -846,9 +846,16 @@
         "mode": "モード",
         "normal": "通常",
         "normalTooltip": "マスクを最大の強さで描画します",
+        "pressureOpacity": "不透明度",
+        "pressureOpacityTooltip": "筆圧 → 不透明度/流量",
+        "pressureSize": "サイズ",
+        "pressureSizeTooltip": "筆圧 → サイズ",
         "size": "ブラシサイズ",
         "smart": "スマート",
-        "smartTooltip": "なぞった部分に似た領域だけを選択します"
+        "smartTooltip": "なぞった部分に似た領域だけを選択します",
+        "stylus": "スタイラス",
+        "tilt": "傾き",
+        "tiltTooltip": "傾きダイナミクス"
       },
       "comingSoon": "近日公開",
       "depthRange": {

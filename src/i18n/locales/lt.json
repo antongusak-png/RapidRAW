@@ -940,9 +940,16 @@
         "mode": "Režimas",
         "normal": "Įprastas",
         "normalTooltip": "Piešia kaukę visu stiprumu",
+        "pressureOpacity": "Nepermatomumas",
+        "pressureOpacityTooltip": "Spaudimas → Nepermatomumas/Srautas",
+        "pressureSize": "Dydis",
+        "pressureSizeTooltip": "Spaudimas → Dydis",
         "size": "Teptuko dydis",
         "smart": "Išmanus",
-        "smartTooltip": "Pasirenka tik sritis, panašias į tas, per kurias piešiate"
+        "smartTooltip": "Pasirenka tik sritis, panašias į tas, per kurias piešiate",
+        "stylus": "Rašiklis",
+        "tilt": "Posvyris",
+        "tiltTooltip": "Posvyrio dinamika"
       },
       "comingSoon": "Netrukus",
       "depthRange": {

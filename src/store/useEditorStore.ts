@@ -447,7 +447,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   copiedSectionAdjustments: null,
   copiedMask: null,
-  brushSettings: { size: 100, feather: 50, tool: ToolType.Brush },
+  brushSettings: {
+    size: 100,
+    feather: 50,
+    tool: ToolType.Brush,
+    pressureSize: true,
+    pressureOpacity: true,
+    tiltDynamics: true,
+  },
   copiedAdjustments: null,
   copiedAdjustmentsDefaults: null,
   imageDefaults: null,

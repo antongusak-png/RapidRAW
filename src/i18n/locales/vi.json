@@ -846,9 +846,16 @@
         "mode": "Chế độ",
         "normal": "Thường",
         "normalTooltip": "Tô mask với cường độ tối đa",
+        "pressureOpacity": "Độ mờ",
+        "pressureOpacityTooltip": "Lực nhấn → Độ mờ/Lưu lượng",
+        "pressureSize": "Kích thước",
+        "pressureSizeTooltip": "Lực nhấn → Kích thước",
         "size": "Cỡ cọ",
         "smart": "Thông minh",
-        "smartTooltip": "Chỉ chọn các vùng giống với vùng bạn tô lên"
+        "smartTooltip": "Chỉ chọn các vùng giống với vùng bạn tô lên",
+        "stylus": "Bút cảm ứng",
+        "tilt": "Độ nghiêng",
+        "tiltTooltip": "Động lực độ nghiêng"
       },
       "comingSoon": "Sắp có",
       "depthRange": {

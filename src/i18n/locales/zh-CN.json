@@ -846,9 +846,16 @@
         "mode": "模式",
         "normal": "常规",
         "normalTooltip": "以全强度绘制蒙版",
+        "pressureOpacity": "不透明度",
+        "pressureOpacityTooltip": "压感 → 不透明度/流量",
+        "pressureSize": "大小",
+        "pressureSizeTooltip": "压感 → 大小",
         "size": "画笔大小",
         "smart": "智能",
-        "smartTooltip": "仅选择与涂抹区域相似的部分"
+        "smartTooltip": "仅选择与涂抹区域相似的部分",
+        "stylus": "触控笔",
+        "tilt": "倾斜",
+        "tiltTooltip": "倾斜动态"
       },
       "comingSoon": "即将推出",
       "depthRange": {

@@ -846,9 +846,16 @@
         "mode": "모드",
         "normal": "일반",
         "normalTooltip": "마스크를 최대 강도로 칠합니다",
+        "pressureOpacity": "불투명도",
+        "pressureOpacityTooltip": "필압 → 불투명도/흐름",
+        "pressureSize": "크기",
+        "pressureSizeTooltip": "필압 → 크기",
         "size": "브러시 크기",
         "smart": "스마트",
-        "smartTooltip": "칠한 영역과 비슷한 부분만 선택합니다"
+        "smartTooltip": "칠한 영역과 비슷한 부분만 선택합니다",
+        "stylus": "스타일러스",
+        "tilt": "기울기",
+        "tiltTooltip": "기울기 감지"
       },
       "comingSoon": "출시 예정",
       "depthRange": {

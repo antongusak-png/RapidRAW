@@ -846,9 +846,16 @@
         "mode": "Läge",
         "normal": "Normal",
         "normalTooltip": "Målar masken med full styrka",
+        "pressureOpacity": "Opacitet",
+        "pressureOpacityTooltip": "Tryck → Opacitet/Flöde",
+        "pressureSize": "Storlek",
+        "pressureSizeTooltip": "Tryck → Storlek",
         "size": "Penselstorlek",
         "smart": "Smart",
-        "smartTooltip": "Väljer bara områden som liknar dem du målar över"
+        "smartTooltip": "Väljer bara områden som liknar dem du målar över",
+        "stylus": "Penna",
+        "tilt": "Lutning",
+        "tiltTooltip": "Lutningsdynamik"
       },
       "comingSoon": "Kommer snart",
       "depthRange": {

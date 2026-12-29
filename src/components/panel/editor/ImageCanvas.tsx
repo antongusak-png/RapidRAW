@@ -1,4 +1,14 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  memo,
+  useMemo,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -96,6 +106,14 @@ import {
   withKelvinWhiteBalance,
   withRelativeWhiteBalance,
 } from '../../../utils/whiteBalance';
+import {
+  computeStylusDynamics,
+  isAndroidStylusBarrelPressed,
+  isStylusEraserEvent,
+  markPenDown,
+  markPenHovering,
+  subscribeStylusBarrel,
+} from '../../../utils/stylus';
 
 const WGPU_HANDOFF_FADE_MS = 180;
 
@@ -105,11 +123,19 @@ interface CursorPreview {
   y: number;
 }
 
+interface StrokePoint extends Coord {
+  r?: number;
+  o?: number;
+  f?: number;
+  ax?: number;
+  an?: number;
+}
+
 interface DrawnLine {
   brushSize: number;
   feather?: number;
   flow?: number;
-  points: Array<Coord>;
+  points: Array<StrokePoint>;
   tool: ToolType;
 }
 
@@ -591,18 +617,20 @@ const MaskOverlay = memo(
 
     const handleMaskTouchStart = useCallback(
       (e: any) => {
+        if (isToolActive) return;
         if (e.evt && typeof e.evt.button === 'number' && e.evt.button !== 0) return;
 
         onMaskInteractionStart(e);
         if (e.evt.cancelable) e.evt.preventDefault();
         e.evt.stopPropagation?.();
       },
-      [onMaskInteractionStart],
+      [isToolActive, onMaskInteractionStart],
     );
 
     const handleMaskTouchEnd = useCallback(() => {
+      if (isToolActive) return;
       onMaskInteractionEnd();
-    }, [onMaskInteractionEnd]);
+    }, [isToolActive, onMaskInteractionEnd]);
 
     const handleSelect = isToolActive ? undefined : onSelect;
 
@@ -1621,10 +1649,14 @@ const ImageCanvas = memo(
     const previewBoxRef = useRef<{ start: Coord; end: Coord } | null>(null);
     const [previewBox, setPreviewBox] = useState<{ start: Coord; end: Coord } | null>(null);
     const activeStrokeIndex = useRef<number | null>(null);
+    const activeBrushPointerIdRef = useRef<number | null>(null);
+    const smoothedPressureRef = useRef<number | null>(null);
+    const isStylusEraserRef = useRef(false);
+    const [isStylusEraserActive, setIsStylusEraserActive] = useState(false);
 
     const [isCursorPreviewVisible, setIsCursorPreviewVisible] = useState(false);
     const cursorPreviewPosRef = useRef({ x: 0, y: 0 });
-    const cursorPreviewRef = useRef<Konva.Circle>(null);
+    const cursorPreviewRef = useRef<Konva.Group>(null);
     const [pickerHover, setPickerHover] = useState<CursorPreview>({ x: 0, y: 0, visible: false });
     const wbDragRef = useRef<WbDrag | null>(null);
     const maskPickRef = useRef(0);
@@ -1756,6 +1788,32 @@ const ImageCanvas = memo(
       (stage: Konva.Stage) => toLocalPoint(stage, imageRenderSize.offsetX, imageRenderSize.offsetY),
       [toLocalPoint, imageRenderSize.offsetX, imageRenderSize.offsetY],
     );
+
+    const clientToCanvasPoint = useCallback(
+      (clientX: number, clientY: number): Coord | null => {
+        const wrapper = maskStageWrapperRef.current;
+        if (!wrapper) return null;
+        const rect = wrapper.getBoundingClientRect();
+        const { positionX, positionY, scale } = viewTransformRef.current;
+        return {
+          x: (clientX - rect.left - positionX) / scale - imageRenderSize.offsetX,
+          y: (clientY - rect.top - positionY) / scale - imageRenderSize.offsetY,
+        };
+      },
+      [imageRenderSize.offsetX, imageRenderSize.offsetY],
+    );
+
+    const syncStylusEraser = useCallback((active: boolean) => {
+      if (isStylusEraserRef.current === active) return;
+      isStylusEraserRef.current = active;
+      setIsStylusEraserActive(active);
+    }, []);
+
+    useEffect(() => {
+      return subscribeStylusBarrel((pressed) => {
+        syncStylusEraser(pressed);
+      });
+    }, [syncStylusEraser]);
 
     const setMaskViewGroup = useCallback((node: Konva.Group | null) => {
       maskViewGroupRef.current = node;
@@ -1992,6 +2050,7 @@ const ImageCanvas = memo(
     const brushCursorPreview = useMemo(() => {
       const radius = Math.max(0.1, brushStageSize / 2);
       const feather = Math.max(0, Math.min(1, strokeFeather));
+      const innerRadius = radius * (1 - feather);
       const subMaskOpacity = Math.max(0, Math.min(1, (activeSubMask?.opacity ?? 100) / 100));
       const containerOpacity =
         activeContainer && 'opacity' in activeContainer && typeof activeContainer.opacity === 'number'
@@ -2002,16 +2061,23 @@ const ImageCanvas = memo(
       const alpha = Math.max(0, Math.min(0.5, 0.5 * subMaskOpacity * containerOpacity * flowOpacity));
 
       const isEraser =
-        !isCloneOrHealActive && (isAltPressed ? baseTool !== ToolType.Eraser : baseTool === ToolType.Eraser);
+        !isCloneOrHealActive &&
+        (isStylusEraserActive || (isAltPressed ? baseTool !== ToolType.Eraser : baseTool === ToolType.Eraser));
 
       const strokeColor = isEraser
         ? (a: number) => `rgba(244, 63, 94, ${a.toFixed(3)})`
         : (a: number) => `rgba(14, 165, 233, ${a.toFixed(3)})`;
+      const ringColor = isCloneOrHealActive ? '#ffffff' : isEraser ? '#fb7185' : '#38bdf8';
+      const innerRingColor = isEraser ? 'rgba(251, 113, 133, 0.7)' : 'rgba(255, 255, 255, 0.65)';
 
       if (feather <= 0.001) {
         return {
           fill: strokeColor(alpha),
           radius,
+          innerRadius: 0,
+          ringColor,
+          innerRingColor,
+          isEraser,
         };
       }
 
@@ -2031,6 +2097,10 @@ const ImageCanvas = memo(
       return {
         colorStops,
         radius,
+        innerRadius,
+        ringColor,
+        innerRingColor,
+        isEraser,
       };
     }, [
       activeContainer,
@@ -2041,6 +2111,7 @@ const ImageCanvas = memo(
       brushStageSize,
       baseTool,
       isAltPressed,
+      isStylusEraserActive,
       isCloneOrHealActive,
     ]);
 
@@ -2059,6 +2130,9 @@ const ImageCanvas = memo(
       isMixerPickerActive ||
       !!keyPickerMaskId;
 
+    const usePointerBrush =
+      isBrushActive && !isWbPickerActive && !isMixerPickerActive && !keyPickerMaskId && !isRelightPickerActive;
+
     useEffect(() => {
       if (maskOverlay && (isMasking || isAiEditing) && !isVideoPlaying) {
         setDisplayedMaskOverlay(maskOverlay);
@@ -2072,6 +2146,9 @@ const ImageCanvas = memo(
         return;
       }
       isDrawing.current = false;
+      activeBrushPointerIdRef.current = null;
+      smoothedPressureRef.current = null;
+      syncStylusEraser(false);
       drawingStageRef.current = null;
       dragStartPointer.current = null;
       currentLine.current = null;
@@ -2081,7 +2158,7 @@ const ImageCanvas = memo(
       setPreviewBox(null);
       previewBoxRef.current = null;
       setLocalInitialDrawParams(null);
-    }, [isToolActive]);
+    }, [isToolActive, syncStylusEraser]);
 
     useEffect(() => {
       if (!isMasking && !isAiEditing) {
@@ -2679,7 +2756,11 @@ const ImageCanvas = memo(
       ) {
         return;
       }
+      const abortedStrokeIndex = activeStrokeIndex.current;
+      const abortedCloneStroke = cloneStrokeRef.current;
       isDrawing.current = false;
+      activeBrushPointerIdRef.current = null;
+      smoothedPressureRef.current = null;
       activeStrokeIndex.current = null;
       drawingStageRef.current = null;
       dragStartPointer.current = null;
@@ -2694,7 +2775,35 @@ const ImageCanvas = memo(
       setDraftGuideLine(null);
       setIsMaskInteractionActive(false);
       onLiveMaskPreview?.(null);
-    }, [draftGuideLine, onLiveMaskPreview]);
+
+      if (abortedCloneStroke?.offset) {
+        commitCloneLines(abortedCloneStroke.id, abortedCloneStroke.lines, abortedCloneStroke.offset);
+      }
+
+      if (abortedStrokeIndex !== null && activeSubMask?.parameters?.lines) {
+        const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
+        if (activeId && abortedStrokeIndex < activeSubMask.parameters.lines.length) {
+          const rolledBack = activeSubMask.parameters.lines.filter(
+            (_: DrawnLine, index: number) => index !== abortedStrokeIndex,
+          );
+          updateSubMask(activeId, {
+            parameters: {
+              ...activeSubMask.parameters,
+              lines: rolledBack,
+            },
+          });
+        }
+      }
+    }, [
+      draftGuideLine,
+      onLiveMaskPreview,
+      commitCloneLines,
+      activeSubMask,
+      isMasking,
+      activeMaskId,
+      activeAiSubMaskId,
+      updateSubMask,
+    ]);
 
     const handleStart = useCallback(
       (e: any) => {
@@ -3297,6 +3406,23 @@ const ImageCanvas = memo(
       ],
     );
 
+    const mapStrokePointToImage = useCallback(
+      (p: StrokePoint): StrokePoint => {
+        const { scale } = imageRenderSize;
+        const mapped: StrokePoint = {
+          x: p.x / scale + cropX,
+          y: p.y / scale + cropY,
+        };
+        if (p.r !== undefined) mapped.r = p.r;
+        if (p.o !== undefined) mapped.o = p.o;
+        if (p.f !== undefined) mapped.f = p.f;
+        if (p.ax !== undefined) mapped.ax = p.ax;
+        if (p.an !== undefined) mapped.an = p.an;
+        return mapped;
+      },
+      [imageRenderSize, cropX, cropY],
+    );
+
     const handleUp = useCallback(() => {
       if (!isDrawing.current) {
         return;
@@ -3472,7 +3598,6 @@ const ImageCanvas = memo(
         return;
       }
 
-      const { scale } = imageRenderSize;
       const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
 
       if (isBrushActive) {
@@ -3480,10 +3605,7 @@ const ImageCanvas = memo(
           brushSize: brushImageSpaceSize,
           feather: strokeFeather,
           flow: activeLineFlow,
-          points: line.points.map((p: Coord) => ({
-            x: p.x / scale + cropX,
-            y: p.y / scale + cropY,
-          })),
+          points: line.points.map(mapStrokePointToImage),
           tool: line.tool,
         };
 
@@ -3542,6 +3664,7 @@ const ImageCanvas = memo(
       brushSettings,
       strokeFeather,
       imageRenderSize.scale,
+      mapStrokePointToImage,
       isAiEditing,
       isBrushActive,
       isCloneOrHealActive,
@@ -3567,6 +3690,438 @@ const ImageCanvas = memo(
       effectiveZoomScale,
     ]);
 
+    const updateBrushCursorNode = useCallback((pos: Coord, radiusScale = 1, aspectRatio = 1, angleRad = 0) => {
+      cursorPreviewPosRef.current = pos;
+      setIsCursorPreviewVisible(true);
+      const cursorNode = cursorPreviewRef.current;
+      if (cursorNode) {
+        cursorNode.position(pos);
+        cursorNode.scaleX(radiusScale);
+        cursorNode.scaleY(radiusScale * aspectRatio);
+        cursorNode.rotation(aspectRatio < 0.999 ? (angleRad * 180) / Math.PI : 0);
+        cursorNode.getLayer()?.batchDraw();
+      }
+    }, []);
+
+    const buildStrokePointFromPointer = useCallback(
+      (
+        sample: PointerEvent,
+        pos: Coord,
+      ): { point: StrokePoint; radiusScale: number; aspectRatio: number; angleRad: number } => {
+        if (sample.pointerType !== 'pen') {
+          return { point: { x: pos.x, y: pos.y }, radiusScale: 1, aspectRatio: 1, angleRad: 0 };
+        }
+        const dynamics = computeStylusDynamics(sample, brushSettings, strokeFeather, smoothedPressureRef.current);
+        if (!dynamics) {
+          return { point: { x: pos.x, y: pos.y }, radiusScale: 1, aspectRatio: 1, angleRad: 0 };
+        }
+        smoothedPressureRef.current = dynamics.smoothedPressure;
+        const point: StrokePoint = { x: pos.x, y: pos.y };
+        if (dynamics.radiusMultiplier !== undefined) point.r = dynamics.radiusMultiplier;
+        if (dynamics.opacityMultiplier !== undefined) point.o = dynamics.opacityMultiplier;
+        if (dynamics.feather !== undefined) point.f = dynamics.feather;
+        if (dynamics.aspectRatio !== undefined) point.ax = dynamics.aspectRatio;
+        if (dynamics.angle !== undefined) point.an = dynamics.angle;
+        return {
+          point,
+          radiusScale: dynamics.radiusMultiplier ?? 1,
+          aspectRatio: dynamics.aspectRatio ?? 1,
+          angleRad: dynamics.angle ?? 0,
+        };
+      },
+      [brushSettings, strokeFeather],
+    );
+
+    const flushBrushStroke = useCallback(
+      (updatedLine: DrawnLine) => {
+        const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
+
+        if (isCloneOrHealActive && cloneStrokeRef.current) {
+          const stroke = cloneStrokeRef.current;
+          const lines = [
+            ...stroke.lines,
+            {
+              brushSize: brushImageSpaceSize,
+              feather: strokeFeather,
+              points: updatedLine.points.map(mapStrokePointToImage),
+              tool: updatedLine.tool,
+            },
+          ];
+          setLiveCloneLines(lines);
+          if (stroke.offset) {
+            commitCloneLines(stroke.id, lines, stroke.offset);
+          }
+        } else if (isLiveStroke && activeId) {
+          const imageSpaceLine: DrawnLine = {
+            brushSize: brushImageSpaceSize,
+            feather: strokeFeather,
+            flow: activeLineFlow,
+            points: updatedLine.points.map(mapStrokePointToImage),
+            tool: updatedLine.tool,
+          };
+
+          const existingLines = activeSubMask?.parameters?.lines ? [...activeSubMask.parameters.lines] : [];
+
+          if (activeStrokeIndex.current !== null) {
+            existingLines[activeStrokeIndex.current] = imageSpaceLine;
+          } else {
+            activeStrokeIndex.current = existingLines.length;
+            existingLines.push(imageSpaceLine);
+          }
+
+          updateSubMask(activeId, {
+            parameters: {
+              ...activeSubMask?.parameters,
+              ...strokeTransformParams,
+              lines: existingLines,
+            },
+          });
+        } else if (activeSubMask && isBrushActive) {
+          const imageSpaceLine: DrawnLine = {
+            brushSize: brushImageSpaceSize,
+            feather: strokeFeather,
+            flow: activeLineFlow,
+            points: updatedLine.points.map(mapStrokePointToImage),
+            tool: updatedLine.tool,
+          };
+
+          const existingLines = activeSubMask.parameters?.lines || [];
+          handlePreviewUpdate(activeSubMask.id, {
+            parameters: { ...activeSubMask.parameters, lines: [...existingLines, imageSpaceLine] },
+          });
+        }
+      },
+      [
+        isMasking,
+        activeMaskId,
+        activeAiSubMaskId,
+        isCloneOrHealActive,
+        brushImageSpaceSize,
+        strokeFeather,
+        mapStrokePointToImage,
+        commitCloneLines,
+        isLiveStroke,
+        activeLineFlow,
+        activeSubMask,
+        updateSubMask,
+        strokeTransformParams,
+        isBrushActive,
+        handlePreviewUpdate,
+      ],
+    );
+
+    const handleBrushPointerDown = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+
+        if (e.pointerType === 'touch') {
+          setIsCursorPreviewVisible(false);
+          return;
+        }
+        if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const isEraserContact = isStylusEraserEvent(e.nativeEvent);
+        if (e.pointerType === 'pen' && e.button !== 0 && e.button !== 5 && !(e.button === 2 && isEraserContact)) return;
+
+        if (e.pointerType === 'pen') {
+          markPenDown(true);
+        }
+
+        const toolPanel = usableActivePanel(useUIStore.getState());
+        if ((toolPanel === Panel.Masks || toolPanel === Panel.Ai) && isPlaybackRunning()) pausePlayback();
+
+        e.preventDefault();
+
+        const pos = clientToCanvasPoint(e.clientX, e.clientY);
+        if (!pos) return;
+
+        syncStylusEraser(isEraserContact);
+
+        const isAltPressedLocal = e.altKey || (window as unknown as { altKeyDown?: boolean }).altKeyDown;
+        let effectiveTool: ToolType;
+        if (isCloneOrHealActive) {
+          effectiveTool = ToolType.Brush;
+        } else if (isEraserContact) {
+          effectiveTool = ToolType.Eraser;
+        } else if (isAltPressedLocal) {
+          effectiveTool = baseTool === ToolType.Brush ? ToolType.Eraser : ToolType.Brush;
+        } else {
+          effectiveTool = baseTool;
+        }
+
+        const isShiftClick = !isCloneOrHealActive && e.shiftKey && lastBrushPoint.current;
+        if (isShiftClick) {
+          const { scale } = imageRenderSize;
+          const startImageSpace = lastBrushPoint.current!;
+          const endImageSpace = {
+            x: pos.x / scale + cropX,
+            y: pos.y / scale + cropY,
+          };
+
+          const imageSpaceLine: DrawnLine = {
+            brushSize: brushImageSpaceSize,
+            feather: strokeFeather,
+            flow: activeLineFlow,
+            points: interpolateLine(startImageSpace, endImageSpace),
+            tool: effectiveTool,
+          };
+
+          const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
+          const existingLines = activeSubMask?.parameters?.lines || [];
+
+          updateSubMask(activeId, {
+            parameters: {
+              ...activeSubMask?.parameters,
+              ...strokeTransformParams,
+              lines: [...existingLines, imageSpaceLine],
+            },
+          });
+
+          lastBrushPoint.current = endImageSpace;
+          isDrawing.current = false;
+          currentLine.current = null;
+          return;
+        }
+
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        activeBrushPointerIdRef.current = e.pointerId;
+        smoothedPressureRef.current = null;
+        isDrawing.current = true;
+        activeStrokeIndex.current = null;
+
+        if (isDirectPatchActive) {
+          setIsMaskInteractionActive(true);
+        }
+
+        if (isCloneOrHealActive && activeSubMask) {
+          const { scale } = imageRenderSize;
+          const firstPoint = { x: pos.x / scale + cropX, y: pos.y / scale + cropY };
+          const existingLines = activeSubMask.parameters?.lines || [];
+          const startsNewSpot = existingLines.length > 0 && !e.shiftKey;
+          const target = startsNewSpot ? createCloneSpot(activeSubMask) : activeSubMask;
+          const targetLines = startsNewSpot ? [] : existingLines;
+          cloneStrokeRef.current = {
+            id: target.id,
+            lines: targetLines,
+            offset: getCloneOffset(target.parameters, targetLines, firstPoint),
+            straightFrom: e.shiftKey ? lastBrushPoint.current : null,
+          };
+          setLiveCloneLines(targetLines);
+        }
+
+        const { point, radiusScale, aspectRatio, angleRad } = buildStrokePointFromPointer(e.nativeEvent, pos);
+        updateBrushCursorNode(pos, radiusScale, aspectRatio, angleRad);
+
+        const newLine: DrawnLine = {
+          brushSize: brushSettings?.size ? brushStageSize : 2,
+          points: [point],
+          tool: effectiveTool,
+        };
+        currentLine.current = newLine;
+        flushBrushStroke(newLine);
+      },
+      [
+        usePointerBrush,
+        clientToCanvasPoint,
+        syncStylusEraser,
+        isCloneOrHealActive,
+        baseTool,
+        imageRenderSize,
+        cropX,
+        cropY,
+        brushImageSpaceSize,
+        strokeFeather,
+        activeLineFlow,
+        isMasking,
+        activeMaskId,
+        activeAiSubMaskId,
+        activeSubMask,
+        updateSubMask,
+        strokeTransformParams,
+        isDirectPatchActive,
+        createCloneSpot,
+        getCloneOffset,
+        buildStrokePointFromPointer,
+        updateBrushCursorNode,
+        brushSettings?.size,
+        brushStageSize,
+        flushBrushStroke,
+      ],
+    );
+
+    const handleBrushPointerMove = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+
+        if (e.pointerType === 'touch') {
+          return;
+        }
+        if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') return;
+
+        if (e.pointerType === 'pen') {
+          markPenHovering(true);
+          if (!isDrawing.current || activeBrushPointerIdRef.current !== e.pointerId) {
+            syncStylusEraser(isStylusEraserEvent(e.nativeEvent));
+          }
+        }
+
+        const nativeEvt = e.nativeEvent;
+        const coalesced = typeof nativeEvt.getCoalescedEvents === 'function' ? nativeEvt.getCoalescedEvents() : [];
+        const samples = coalesced.length > 0 ? coalesced : [nativeEvt];
+        const latestSample = samples[samples.length - 1];
+        const latestPos = clientToCanvasPoint(latestSample.clientX, latestSample.clientY);
+
+        if (!isDrawing.current || activeBrushPointerIdRef.current !== e.pointerId || !currentLine.current) {
+          if (latestPos) {
+            if (latestSample.pointerType === 'pen') {
+              const hoverDynamics = computeStylusDynamics(latestSample, brushSettings, strokeFeather, null);
+              updateBrushCursorNode(latestPos, 1, hoverDynamics?.aspectRatio ?? 1, hoverDynamics?.angle ?? 0);
+            } else {
+              updateBrushCursorNode(latestPos, 1, 1, 0);
+            }
+          } else {
+            setIsCursorPreviewVisible(false);
+          }
+          return;
+        }
+
+        const minDistance = Math.max(1.25 / effectiveZoomScale, imageRenderSize.scale * 0.5);
+        const minDistanceSq = minDistance * minDistance;
+        const points = [...currentLine.current.points];
+        const tailPoint = points[points.length - 1];
+        let added = false;
+        let lastRadiusScale = tailPoint?.r ?? 1;
+        let lastAspectRatio = tailPoint?.ax ?? 1;
+        let lastAngleRad = tailPoint?.an ?? 0;
+
+        for (const sample of samples) {
+          const samplePos = clientToCanvasPoint(sample.clientX, sample.clientY);
+          if (!samplePos) continue;
+          const prev = points[points.length - 1];
+          if (prev) {
+            const dx = samplePos.x - prev.x;
+            const dy = samplePos.y - prev.y;
+            if (dx * dx + dy * dy < minDistanceSq) continue;
+          }
+          const built = buildStrokePointFromPointer(sample, samplePos);
+          points.push(built.point);
+          lastRadiusScale = built.radiusScale;
+          lastAspectRatio = built.aspectRatio;
+          lastAngleRad = built.angleRad;
+          added = true;
+        }
+
+        if (latestPos) {
+          updateBrushCursorNode(latestPos, lastRadiusScale, lastAspectRatio, lastAngleRad);
+        }
+
+        if (added) {
+          const updatedLine: DrawnLine = {
+            ...currentLine.current,
+            points,
+          };
+          currentLine.current = updatedLine;
+          flushBrushStroke(updatedLine);
+        }
+
+        if (e.cancelable) e.preventDefault();
+      },
+      [
+        usePointerBrush,
+        syncStylusEraser,
+        clientToCanvasPoint,
+        brushSettings,
+        strokeFeather,
+        updateBrushCursorNode,
+        effectiveZoomScale,
+        imageRenderSize.scale,
+        buildStrokePointFromPointer,
+        flushBrushStroke,
+      ],
+    );
+
+    const handleBrushPointerUp = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+
+        if (e.pointerType === 'pen') {
+          markPenDown(false);
+        }
+        if (activeBrushPointerIdRef.current !== e.pointerId) return;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        activeBrushPointerIdRef.current = null;
+        smoothedPressureRef.current = null;
+        syncStylusEraser(isAndroidStylusBarrelPressed());
+
+        const pos = clientToCanvasPoint(e.clientX, e.clientY);
+        if (pos) {
+          updateBrushCursorNode(pos, 1, 1, 0);
+        }
+
+        handleUp();
+      },
+      [usePointerBrush, syncStylusEraser, clientToCanvasPoint, updateBrushCursorNode, handleUp],
+    );
+
+    const handleBrushPointerCancel = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+
+        if (e.pointerType === 'pen') {
+          markPenDown(false);
+        }
+        if (activeBrushPointerIdRef.current !== e.pointerId) return;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        activeBrushPointerIdRef.current = null;
+        smoothedPressureRef.current = null;
+        syncStylusEraser(false);
+        setIsCursorPreviewVisible(false);
+        cancelActiveStroke();
+      },
+      [usePointerBrush, syncStylusEraser, cancelActiveStroke],
+    );
+
+    const handleBrushPointerEnter = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+        if (e.pointerType === 'touch') {
+          setIsCursorPreviewVisible(false);
+          return;
+        }
+        if (e.pointerType === 'pen') {
+          markPenHovering(true);
+          syncStylusEraser(isStylusEraserEvent(e.nativeEvent));
+        }
+        const pos = clientToCanvasPoint(e.clientX, e.clientY);
+        if (pos) {
+          updateBrushCursorNode(pos, 1, 1, 0);
+        }
+      },
+      [usePointerBrush, syncStylusEraser, clientToCanvasPoint, updateBrushCursorNode],
+    );
+
+    const handleBrushPointerLeave = useCallback(
+      (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!usePointerBrush) return;
+        if (e.pointerType === 'pen') {
+          markPenHovering(false);
+        }
+        if (activeBrushPointerIdRef.current !== e.pointerId) {
+          setIsCursorPreviewVisible(false);
+          if (!isAndroidStylusBarrelPressed()) {
+            syncStylusEraser(false);
+          }
+        }
+      },
+      [usePointerBrush, syncStylusEraser],
+    );
+
     const handleMouseEnter = useCallback(() => {
       if (isToolActive) {
         setIsCursorPreviewVisible(true);
@@ -3581,7 +4136,7 @@ const ImageCanvas = memo(
     }, [resetWbSample]);
 
     useEffect(() => {
-      if (!isToolActive && !isWbPickerActive) return;
+      if ((!isToolActive && !isWbPickerActive) || usePointerBrush) return;
 
       function onGlobalMove(e: MouseEvent | TouchEvent) {
         if (!isDrawing.current) return;
@@ -3603,7 +4158,7 @@ const ImageCanvas = memo(
         window.removeEventListener('touchmove', onGlobalMove);
         window.removeEventListener('touchcancel', onGlobalUp);
       };
-    }, [isToolActive, isWbPickerActive, handleMove, handleUp]);
+    }, [isToolActive, isWbPickerActive, usePointerBrush, handleMove, handleUp]);
 
     const handleStraightenMouseDown = (e: any) => {
       if (e.evt.button !== 0 && !e.evt.touches) {
@@ -3961,6 +4516,12 @@ const ImageCanvas = memo(
                   imageRenderSize.height > 0 && (
                     <div
                       ref={maskStageWrapperRef}
+                      onPointerDown={usePointerBrush ? handleBrushPointerDown : undefined}
+                      onPointerEnter={usePointerBrush ? handleBrushPointerEnter : undefined}
+                      onPointerMove={usePointerBrush ? handleBrushPointerMove : undefined}
+                      onPointerUp={usePointerBrush ? handleBrushPointerUp : undefined}
+                      onPointerCancel={usePointerBrush ? handleBrushPointerCancel : undefined}
+                      onPointerLeave={usePointerBrush ? handleBrushPointerLeave : undefined}
                       style={{
                         position: 'absolute',
                         inset: 0,
@@ -3977,15 +4538,15 @@ const ImageCanvas = memo(
                       <Stage
                         width={viewportWidth}
                         height={viewportHeight}
-                        onMouseDown={handleStart}
+                        onMouseDown={usePointerBrush ? undefined : handleStart}
                         onDblClick={isMixerPickerActive ? resetMixerPick : undefined}
-                        onTouchStart={handleStart}
-                        onMouseEnter={handleMouseEnter}
-                        onMouseLeave={handleMouseLeave}
-                        onMouseMove={handleMove}
-                        onTouchMove={handleMove}
-                        onMouseUp={handleUp}
-                        onTouchEnd={handleUp}
+                        onTouchStart={usePointerBrush ? undefined : handleStart}
+                        onMouseEnter={usePointerBrush ? undefined : handleMouseEnter}
+                        onMouseLeave={usePointerBrush ? undefined : handleMouseLeave}
+                        onMouseMove={usePointerBrush ? undefined : handleMove}
+                        onTouchMove={usePointerBrush ? undefined : handleMove}
+                        onMouseUp={usePointerBrush ? undefined : handleUp}
+                        onTouchEnd={usePointerBrush ? undefined : handleUp}
                       >
                         <Layer listening={!showOriginal}>
                           <Group ref={setMaskViewGroup}>
@@ -4121,27 +4682,56 @@ const ImageCanvas = memo(
                               />
                             )}
                             {isBrushActive && isCursorPreviewVisible && (
-                              <Circle
-                                {...(brushCursorPreview.colorStops
-                                  ? {
-                                      fillRadialGradientColorStops: brushCursorPreview.colorStops,
-                                      fillRadialGradientEndPoint: { x: 0, y: 0 },
-                                      fillRadialGradientEndRadius: brushCursorPreview.radius,
-                                      fillRadialGradientStartPoint: { x: 0, y: 0 },
-                                      fillRadialGradientStartRadius: 0,
-                                    }
-                                  : { fill: brushCursorPreview.fill })}
-                                {...(isCloneOrHealActive && {
-                                  stroke: 'white',
-                                  strokeWidth: 1.5 / effectiveZoomScale,
-                                })}
+                              <Group
                                 listening={false}
-                                perfectDrawEnabled={false}
-                                radius={brushCursorPreview.radius}
                                 ref={cursorPreviewRef}
                                 x={cursorPreviewPosRef.current.x}
                                 y={cursorPreviewPosRef.current.y}
-                              />
+                              >
+                                <Circle
+                                  {...(brushCursorPreview.colorStops
+                                    ? {
+                                        fillRadialGradientColorStops: brushCursorPreview.colorStops,
+                                        fillRadialGradientEndPoint: { x: 0, y: 0 },
+                                        fillRadialGradientEndRadius: brushCursorPreview.radius,
+                                        fillRadialGradientStartPoint: { x: 0, y: 0 },
+                                        fillRadialGradientStartRadius: 0,
+                                      }
+                                    : { fill: brushCursorPreview.fill })}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                />
+                                <Circle
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  stroke="rgba(0, 0, 0, 0.55)"
+                                  strokeScaleEnabled={false}
+                                  strokeWidth={2.5}
+                                />
+                                <Circle
+                                  dash={brushCursorPreview.isEraser ? [6, 4] : undefined}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  stroke={brushCursorPreview.ringColor}
+                                  strokeScaleEnabled={false}
+                                  strokeWidth={1.5}
+                                />
+                                {brushCursorPreview.innerRadius > 0.5 &&
+                                  brushCursorPreview.innerRadius < brushCursorPreview.radius - 0.5 && (
+                                    <Circle
+                                      dash={[3, 3]}
+                                      listening={false}
+                                      perfectDrawEnabled={false}
+                                      radius={brushCursorPreview.innerRadius}
+                                      stroke={brushCursorPreview.innerRingColor}
+                                      strokeScaleEnabled={false}
+                                      strokeWidth={1}
+                                    />
+                                  )}
+                              </Group>
                             )}
                           </Group>
                         </Layer>
