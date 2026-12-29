@@ -287,12 +287,14 @@ pub fn develop_raw_image(
     let is_floating_point = matches!(raw_image.data, RawImageData::Float(_));
     apply_opcodes(&mut raw_image, OpcodeStage::List1);
     linearize_samples(&mut raw_image);
+    let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
+    let orientation = exif_orientation(&metadata);
+    adjust_camera_white_level(&mut raw_image, &metadata);
+
     if remove_hot_pixels {
         check_cancel()?;
         repair_hot_pixels(&mut raw_image);
     }
-
-    let orientation = metadata_orientation(decoder.as_ref(), &source)?;
 
     raw_image.wb_coeffs = crate::decode::multi_exposure::neutralize_wb_if_multiexposure(
         raw_image.wb_coeffs,
@@ -492,6 +494,144 @@ fn linearize_samples(raw_image: &mut RawImage) {
         && let RawImageData::Integer(samples) = &mut raw_image.data
     {
         apply_linearization_table(samples, row, &table);
+    }
+}
+
+const P7000_MAX_12BIT: u32 = 4095;
+const P7000_NATIVE_ISOS: [u32; 4] = [100, 200, 400, 800];
+
+fn is_nikon_coolpix_p7000(raw_image: &RawImage) -> bool {
+    let make_matches = raw_image.make.to_ascii_lowercase().contains("nikon")
+        || raw_image.clean_make.to_ascii_lowercase().contains("nikon");
+    let model_matches = raw_image.model.to_ascii_lowercase().contains("p7000")
+        || raw_image.clean_model.to_ascii_lowercase().contains("p7000");
+    make_matches && model_matches
+}
+
+fn p7000_intermediate_iso_white(iso: u32, black: f32, default_white: u32) -> Option<f32> {
+    if iso <= 100 || iso >= 1600 || P7000_NATIVE_ISOS.contains(&iso) {
+        return None;
+    }
+    let next_stop = [200u32, 400, 800, 1600]
+        .into_iter()
+        .find(|&stop| stop > iso)?;
+    let ratio = iso as f32 / next_stop as f32;
+    Some(black + (default_white as f32 - black) * ratio)
+}
+
+fn detect_p7000_ceiling(
+    samples: &[u16],
+    stride: usize,
+    domain: Rect,
+    black: f32,
+    default_white: u32,
+) -> (usize, Option<u32>) {
+    let mut hist = [0u32; (P7000_MAX_12BIT as usize) + 1];
+    let max_bin = default_white.min(P7000_MAX_12BIT) as usize;
+    for y in domain.p.y..domain.p.y + domain.d.h {
+        let row_start = y * stride + domain.p.x;
+        let row_end = (row_start + domain.d.w).min(samples.len());
+        if row_start >= row_end {
+            continue;
+        }
+        for &sample in &samples[row_start..row_end] {
+            hist[(sample as usize).min(max_bin)] += 1;
+        }
+    }
+
+    let mut above = 0u32;
+    let mut top_adu = 0usize;
+    for v in (0..=max_bin).rev() {
+        above = above.saturating_add(hist[v]);
+        if above >= 16 {
+            top_adu = v;
+            break;
+        }
+    }
+
+    let min_white = (black + (max_bin as f32 - black) * 0.45).round() as usize;
+    let detected = if top_adu >= min_white.max(80) && top_adu + 16 < max_bin {
+        let search_lo = top_adu.saturating_sub(24).max(min_white.max(80));
+        let mut peak_v = search_lo;
+        let mut peak_3bin = 0u32;
+        for v in search_lo..=top_adu {
+            let sum = hist[v.saturating_sub(1)]
+                .saturating_add(hist[v])
+                .saturating_add(hist[(v + 1).min(max_bin)]);
+            if sum >= peak_3bin {
+                peak_3bin = sum;
+                peak_v = v;
+            }
+        }
+
+        let mut below = hist[peak_v - 80..peak_v - 20].to_vec();
+        below.sort_unstable();
+        let baseline = below[below.len() / 2] as f32;
+        let above_count: u32 = hist[(peak_v + 4).min(max_bin)..=max_bin].iter().sum();
+
+        (peak_3bin >= 64
+            && peak_3bin as f32 >= 6.0 * (baseline * 3.0 + 1.0)
+            && above_count < peak_3bin / 2)
+            .then_some(peak_v as u32)
+    } else {
+        None
+    };
+
+    (top_adu, detected)
+}
+
+fn adjust_camera_white_level(raw_image: &mut RawImage, metadata: &RawMetadata) {
+    if !is_nikon_coolpix_p7000(raw_image) || raw_image.cpp != 1 {
+        return;
+    }
+
+    let iso = metadata
+        .exif
+        .iso_speed
+        .or(metadata.exif.iso_speed_ratings.map(u32::from))
+        .or(metadata.exif.recommended_exposure_index);
+    if iso.is_some_and(|value| P7000_NATIVE_ISOS.contains(&value)) {
+        return;
+    }
+
+    let default_white = raw_image.whitelevel.0.first().copied().unwrap_or(0);
+    if default_white == 0 || default_white > P7000_MAX_12BIT {
+        return;
+    }
+
+    let black = black_levels(raw_image)
+        .map_or(0.0, |levels| levels[0])
+        .clamp(0.0, (default_white - 1) as f32);
+    let domain = mosaic_domain(raw_image).unwrap_or(Rect::new(Point::zero(), raw_image.dim()));
+    let RawImageData::Integer(samples) = &raw_image.data else {
+        return;
+    };
+
+    let (top_adu, detected_white) =
+        detect_p7000_ceiling(samples, raw_image.width, domain, black, default_white);
+    let iso_white = iso.and_then(|value| p7000_intermediate_iso_white(value, black, default_white));
+
+    let adjusted_white = detected_white.or_else(|| {
+        let expected = iso_white?;
+        let top = top_adu as f32;
+        (expected * 0.85..=expected * 1.03)
+            .contains(&top)
+            .then_some(expected.round() as u32)
+    });
+
+    if let Some(new_white) = adjusted_white
+        && new_white < default_white
+        && new_white as f32 > black + 1.0
+    {
+        for level in &mut raw_image.whitelevel.0 {
+            *level = new_white;
+        }
+        log::info!(
+            "Adjusted Nikon Coolpix P7000 white level for ISO {:?}: {} -> {}",
+            iso,
+            default_white,
+            new_white
+        );
     }
 }
 
