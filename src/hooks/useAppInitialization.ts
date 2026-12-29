@@ -8,6 +8,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
+import { markPenDown, markPenHovering, rgbCssToHex, setAndroidStylusBarrel } from '../utils/stylus';
 import { COPYABLE_ADJUSTMENT_KEYS, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
 import { FilterCriteria, RawStatus, EditedStatus, FlagStatus, type FolderNode } from '../types/library';
@@ -522,6 +523,10 @@ export const useAppInitialization = ({
       root.style.setProperty(key, value as string);
     });
 
+    const isLight = baseTheme.cssVariables['--app-color-scheme'] === 'light';
+    const bgHex = rgbCssToHex(baseTheme.cssVariables['--app-bg-primary'], isLight ? '#eeeeee' : '#181818');
+    window.AndroidSystemUI?.syncTheme(isLight, bgHex);
+
     const fontFamily = appSettings?.fontFamily || 'poppins';
     const fontStack =
       fontFamily === 'system'
@@ -529,4 +534,42 @@ export const useAppInitialization = ({
         : "'Poppins', system-ui, sans-serif";
     root.style.setProperty('--font-family', fontStack);
   }, [resolvedTheme, appSettings?.fontFamily]);
+
+  useEffect(() => {
+    window.__onAndroidStylusBarrel = (pressed: boolean) => {
+      setAndroidStylusBarrel(Boolean(pressed));
+    };
+
+    const syncInsets = () => {
+      window.AndroidSystemUI?.requestInsets();
+    };
+    const handleGlobalPenRelease = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') {
+        markPenDown(false);
+      }
+    };
+    const handleWindowBlur = () => {
+      markPenDown(false);
+      markPenHovering(false);
+      setAndroidStylusBarrel(false);
+    };
+    syncInsets();
+    window.addEventListener('resize', syncInsets);
+    window.addEventListener('orientationchange', syncInsets);
+    window.addEventListener('pointerup', handleGlobalPenRelease, true);
+    window.addEventListener('pointercancel', handleGlobalPenRelease, true);
+    window.addEventListener('blur', handleWindowBlur);
+
+    return () => {
+      delete window.__onAndroidStylusBarrel;
+      setAndroidStylusBarrel(false);
+      markPenDown(false);
+      markPenHovering(false);
+      window.removeEventListener('resize', syncInsets);
+      window.removeEventListener('orientationchange', syncInsets);
+      window.removeEventListener('pointerup', handleGlobalPenRelease, true);
+      window.removeEventListener('pointercancel', handleGlobalPenRelease, true);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, []);
 };

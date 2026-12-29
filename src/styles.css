@@ -783,11 +783,14 @@
 
   .library-view-options-menu {
     position: fixed;
-    top: max(5rem, calc(env(safe-area-inset-top, 0px) + 4rem));
-    left: max(0.75rem, env(safe-area-inset-left, 0px));
-    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    top: max(5rem, calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 4rem));
+    left: max(0.75rem, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    right: max(0.75rem, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
     width: auto;
-    max-height: calc(100dvh - 6rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(
+      100dvh - 6rem - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) -
+        var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
     overflow-y: auto;
     transform-origin: top right;
   }
@@ -808,23 +811,26 @@
 }
 
 .safe-area-shell {
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
 @media (max-width: 767px) {
   [role='dialog'].fixed.inset-0 {
-    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-top: max(0.75rem, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    padding-right: max(0.75rem, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    padding-bottom: max(0.75rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding-left: max(0.75rem, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
   }
 
   [role='dialog'].fixed.inset-0 > div {
     max-width: 100%;
-    max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(
+      100dvh - 1.5rem - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) -
+        var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
   }
 }
 
@@ -874,6 +880,11 @@
 .ReactCrop .ReactCrop__drag-handle:focus {
   background: none;
   border: none;
+  touch-action: none;
+}
+
+.ReactCrop .ReactCrop__crop-selection {
+  touch-action: none;
 }
 
 .ReactCrop .ReactCrop__drag-handle::after {
