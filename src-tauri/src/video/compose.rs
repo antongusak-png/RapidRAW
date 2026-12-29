@@ -1328,17 +1328,13 @@ pub struct PackedFrame {
 
 impl PackedFrame {
     pub fn read(self, context: &GpuContext) -> Result<Vec<u8>, String> {
-        context
-            .device
-            .poll(wgpu::PollType::Wait {
-                submission_index: self.submission,
-                timeout: Some(std::time::Duration::from_secs(60)),
-            })
-            .map_err(|e| format!("Failed while polling packed frame: {}", e))?;
-        self.mapped
-            .recv()
-            .map_err(|e| format!("Failed receiving packed frame: {}", e))?
-            .map_err(|e| e.to_string())?;
+        crate::render::gpu::processor::poll_mapped_buffer(
+            &context.device,
+            &self.mapped,
+            self.submission,
+            std::time::Duration::from_secs(60),
+            "Packed frame readback",
+        )?;
         let bytes = self
             .readback
             .slice(..)

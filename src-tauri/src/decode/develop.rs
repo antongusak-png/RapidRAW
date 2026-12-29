@@ -800,14 +800,14 @@ fn read_band(
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = tx.send(result);
     });
-    device
-        .poll(wgpu::PollType::Wait {
-            submission_index: band.submission,
-            timeout: Some(Duration::from_secs(60)),
-        })
-        .map_err(|e| anyhow!("Develop readback poll failed: {}", e))?;
-    rx.recv()?
-        .map_err(|e| anyhow!("Develop readback failed: {}", e))?;
+    crate::render::gpu::processor::poll_mapped_buffer(
+        device,
+        &rx,
+        band.submission,
+        Duration::from_secs(60),
+        "Develop readback",
+    )
+    .map_err(|e| anyhow!(e))?;
     {
         let mapped = slice
             .get_mapped_range()

@@ -86,6 +86,72 @@ fn read_texture_data_roi(
     )
 }
 
+pub(crate) fn poll_mapped_buffer(
+    device: &wgpu::Device,
+    rx: &std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
+    #[cfg_attr(target_os = "android", allow(unused_variables))] submission_index: Option<
+        wgpu::SubmissionIndex,
+    >,
+    timeout: std::time::Duration,
+    context_label: &str,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let start = std::time::Instant::now();
+        let mut polls = 0u32;
+        let mut sleep_ms = 1u64;
+        loop {
+            if let Err(e) = device.poll(wgpu::PollType::Poll) {
+                return Err(format!("{} poll failed: {}", context_label, e));
+            }
+            match rx.try_recv() {
+                Ok(result) => {
+                    return result.map_err(|e| format!("{} map failed: {}", context_label, e));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err(format!(
+                        "{}: GPU buffer map channel disconnected",
+                        context_label
+                    ));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    let elapsed = start.elapsed();
+                    if elapsed >= timeout {
+                        return Err(format!(
+                            "{} timed out after {:.1}s",
+                            context_label,
+                            elapsed.as_secs_f32()
+                        ));
+                    }
+                    if polls < 2 {
+                        std::thread::yield_now();
+                    } else {
+                        let remaining = timeout.saturating_sub(elapsed);
+                        std::thread::sleep(
+                            std::time::Duration::from_millis(sleep_ms).min(remaining),
+                        );
+                        sleep_ms = (sleep_ms * 2).min(10);
+                    }
+                    polls = polls.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index,
+                timeout: Some(timeout),
+            })
+            .map_err(|e| format!("{} poll failed: {}", context_label, e))?;
+        rx.recv()
+            .map_err(|e| format!("{} receive failed: {}", context_label, e))?
+            .map_err(|e| format!("{} map failed: {}", context_label, e))
+    }
+}
+
 pub(crate) fn read_buffer<T>(
     context: &GpuContext,
     buffer: &wgpu::Buffer,
@@ -97,16 +163,11 @@ pub(crate) fn read_buffer<T>(
         .map_async(wgpu::MapMode::Read, move |result| {
             let _ = tx.send(result);
         });
-    context
-        .device
-        .poll(wgpu::PollType::Wait {
-            submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(10)),
-        })
-        .map_err(|e| e.to_string())?;
-    rx.recv()
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "android")]
+    let timeout = std::time::Duration::from_secs(60);
+    #[cfg(not(target_os = "android"))]
+    let timeout = std::time::Duration::from_secs(10);
+    poll_mapped_buffer(&context.device, &rx, None, timeout, "GPU buffer readback")?;
     let data = consume(
         &buffer
             .slice(..)
@@ -158,22 +219,19 @@ pub(crate) fn read_texture_rows<T>(
         size,
     );
 
-    queue.submit(Some(encoder.finish()));
+    let submission = queue.submit(Some(encoder.finish()));
     let buffer_slice = output_buffer.slice(..);
     let (tx, rx) = std::sync::mpsc::channel();
     buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = tx.send(result);
     });
-    device
-        .poll(wgpu::PollType::Wait {
-            submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(60)),
-        })
-        .map_err(|e| format!("Failed while polling mapped GPU buffer: {}", e))?;
-    let map_result = rx
-        .recv()
-        .map_err(|e| format!("Failed receiving GPU map result: {}", e))?;
-    map_result.map_err(|e| e.to_string())?;
+    poll_mapped_buffer(
+        device,
+        &rx,
+        submission,
+        std::time::Duration::from_secs(60),
+        "GPU texture readback",
+    )?;
 
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_, String> {
         let mapped = buffer_slice
@@ -419,49 +477,48 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
             let _ = tx.send(result);
         });
 
-    if let Err(e) = readback.device.poll(wgpu::PollType::Wait {
-        submission_index: readback.submission,
-        timeout: Some(std::time::Duration::from_secs(60)),
-    }) {
-        log::error!("Async analytics readback poll failed: {}", e);
+    if let Err(e) = poll_mapped_buffer(
+        &readback.device,
+        &rx,
+        readback.submission,
+        std::time::Duration::from_secs(60),
+        "Async analytics readback",
+    ) {
+        log::error!("{}", e);
         return;
     }
 
-    if let Ok(Ok(())) = rx.recv() {
-        let analytics = readback.analytics;
-        let mapped = PooledReadback {
-            view: readback.buffer.slice(..).get_mapped_range().ok(),
-            buffer: readback.buffer,
-            pool: readback.pool,
-        };
-        let (data, row_stride) = if readback.half_float {
-            let row_samples = readback.width as usize * 4;
-            let pixels = mapped
-                .chunks(readback.row_stride)
-                .take(readback.height as usize)
-                .flat_map(|row| bytemuck::cast_slice::<u8, f16>(&row[..row_samples * 2]))
-                .map(|sample| {
-                    ((sample.to_f32() / readback.peak).clamp(0.0, 1.0) * 255.0).round() as u8
-                })
-                .collect();
-            (AnalyticsPixels::Owned(pixels), row_samples)
-        } else {
-            (AnalyticsPixels::Mapped(mapped), readback.row_stride)
-        };
-        let _ = analytics.sender.send(AnalyticsJob {
-            path: analytics.path,
-            frame: AnalyticsFrame {
-                data,
-                width: readback.width,
-                height: readback.height,
-                row_stride,
-                peak: readback.peak,
-                space: analytics.space,
-            },
-            compute_waveform: analytics.compute_waveform,
-            active_waveform_channel: analytics.active_waveform_channel,
-        });
-    }
+    let analytics = readback.analytics;
+    let mapped = PooledReadback {
+        view: readback.buffer.slice(..).get_mapped_range().ok(),
+        buffer: readback.buffer,
+        pool: readback.pool,
+    };
+    let (data, row_stride) = if readback.half_float {
+        let row_samples = readback.width as usize * 4;
+        let pixels = mapped
+            .chunks(readback.row_stride)
+            .take(readback.height as usize)
+            .flat_map(|row| bytemuck::cast_slice::<u8, f16>(&row[..row_samples * 2]))
+            .map(|sample| ((sample.to_f32() / readback.peak).clamp(0.0, 1.0) * 255.0).round() as u8)
+            .collect();
+        (AnalyticsPixels::Owned(pixels), row_samples)
+    } else {
+        (AnalyticsPixels::Mapped(mapped), readback.row_stride)
+    };
+    let _ = analytics.sender.send(AnalyticsJob {
+        path: analytics.path,
+        frame: AnalyticsFrame {
+            data,
+            width: readback.width,
+            height: readback.height,
+            row_stride,
+            peak: readback.peak,
+            space: analytics.space,
+        },
+        compute_waveform: analytics.compute_waveform,
+        active_waveform_channel: analytics.active_waveform_channel,
+    });
 }
 
 struct HighPrecisionTile {

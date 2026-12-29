@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, Once};
+#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -244,6 +245,9 @@ pub(crate) fn on_gpu<T>(load: Load, run: impl FnOnce(&DecodeGpu) -> Result<T>) -
                 load.pixels,
                 e
             );
+            #[cfg(target_os = "android")]
+            let _ = context.device.poll(wgpu::PollType::Poll);
+            #[cfg(not(target_os = "android"))]
             let _ = context.device.poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: Some(Duration::from_secs(5)),
