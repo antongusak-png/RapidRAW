@@ -145,7 +145,7 @@ function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitch
   const safeIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
   return (
-    <div className="flex items-center bg-surface p-1 rounded-lg border border-border-color/20 h-14 w-40 select-none">
+    <div className="flex items-center bg-surface p-0.5 sm:p-1 rounded-lg border border-border-color/20 h-11 sm:h-14 w-[104px] sm:w-40 shrink-0 select-none">
       <div className="relative flex w-full h-full">
         <motion.div
           className="absolute top-0 bottom-0 z-0 bg-bg-primary rounded-md shadow-sm"
@@ -537,48 +537,50 @@ export default function MainLibrary(props: MainLibraryProps) {
       data-library-grid
     >
       <header
-        className="p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4"
+        className="px-2 py-2 sm:p-3 shrink-0 flex justify-between items-center border-b border-surface gap-2 sm:gap-4 min-w-0"
         onMouseEnter={() => setIsProgressHovered(true)}
         onMouseLeave={() => setIsProgressHovered(false)}
       >
         {selectionModeActive && props.isAndroid ? (
           <>
-            <div className="min-w-0">
-              <Text variant={TextVariants.headline}>{t('library.header.selectItems')}</Text>
+            <div className="min-w-0 flex-1">
+              <Text variant={TextVariants.headline} className="truncate text-base sm:text-xl">
+                {t('library.header.selectItems')}
+              </Text>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {props.multiSelectedPaths.length < props.imageList.length && (
                 <Button
-                  className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                  className="h-10 sm:h-12 px-3 sm:px-4 bg-surface text-text-primary shadow-none text-xs sm:text-sm"
                   onClick={() => setLibrary({ multiSelectedPaths: props.imageList.map((img: ImageFile) => img.path) })}
                 >
-                  <CheckCheck size={16} className="mr-2" />
+                  <CheckCheck size={16} className="mr-1.5 sm:mr-2 shrink-0" />
                   {t('library.header.selectAll')}
                 </Button>
               )}
               {props.multiSelectedPaths.length === props.imageList.length && props.imageList.length > 0 && (
                 <Button
-                  className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                  className="h-10 sm:h-12 px-3 sm:px-4 bg-surface text-text-primary shadow-none text-xs sm:text-sm"
                   onClick={() => setLibrary({ multiSelectedPaths: [] })}
                 >
                   {t('library.header.deselectAll')}
                 </Button>
               )}
               <Button
-                className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                className="h-10 sm:h-12 px-3 sm:px-4 bg-surface text-text-primary shadow-none text-xs sm:text-sm"
                 onClick={() => {
                   setSelectionModeActive(false);
                   if (props.multiSelectedPaths.length > 0) props.onClearSelection();
                 }}
               >
-                <X size={16} className="mr-2" />
+                <X size={16} className="mr-1.5 sm:mr-2 shrink-0" />
                 {t('library.header.cancel')}
               </Button>
             </div>
           </>
         ) : (
           <>
-            <div className="min-w-0">
+            <div className="hidden sm:block min-w-0">
               <Text variant={TextVariants.headline}>{t('library.header.title')}</Text>
               {!props.isAndroid && (
                 <div className="flex items-center gap-2">
@@ -619,10 +621,10 @@ export default function MainLibrary(props: MainLibraryProps) {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-4 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-4 w-full sm:w-auto min-w-0 shrink sm:shrink-0">
               <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
 
-              <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
+              <div className="flex items-center bg-surface p-0.5 sm:p-1 rounded-lg gap-0.5 sm:gap-1 border border-border-color/20 min-w-0 shrink-0">
                 <SearchInput />
                 <ViewOptionsDropdown
                   libraryViewMode={props.libraryViewMode}
@@ -639,16 +641,16 @@ export default function MainLibrary(props: MainLibraryProps) {
                 <JobsMenu onNavigateToFolder={props.onNavigateToFolder} />
                 {props.isAndroid && (
                   <Button
-                    className="h-12 w-12 bg-accent text-button-text shadow-none p-0 flex items-center justify-center"
+                    className="h-10 w-10 sm:h-12 sm:w-12 bg-accent text-button-text shadow-none p-0 flex items-center justify-center shrink-0"
                     onClick={() => setSelectionModeActive(true)}
                     data-tooltip={t('library.tooltips.select')}
                   >
-                    <CheckCheck className="w-6 h-6" />
+                    <CheckCheck className="w-5 h-5 sm:w-6 sm:h-6" />
                   </Button>
                 )}
                 {!props.isAndroid && (
                   <Button
-                    className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
+                    className="h-10 w-10 sm:h-12 sm:w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center shrink-0"
                     onClick={props.onNavigateToCommunity}
                     data-tooltip={t('library.tooltips.communityPresets')}
                   >
@@ -656,7 +658,7 @@ export default function MainLibrary(props: MainLibraryProps) {
                   </Button>
                 )}
                 <Button
-                  className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
+                  className="h-10 w-10 sm:h-12 sm:w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center shrink-0"
                   onClick={props.onGoHome}
                   data-tooltip={t('library.tooltips.goHome')}
                 >

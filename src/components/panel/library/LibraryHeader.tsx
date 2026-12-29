@@ -63,7 +63,7 @@ function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName =
       <Button
         aria-expanded={isOpen}
         aria-haspopup="true"
-        className="h-12 w-12 bg-surface text-text-primary shadow-none p-0 flex items-center justify-center"
+        className="h-10 w-10 sm:h-12 sm:w-12 bg-surface text-text-primary shadow-none p-0 flex items-center justify-center shrink-0"
         onClick={() => setOpen(!isOpen)}
         data-tooltip={buttonTitle}
       >
@@ -138,6 +138,13 @@ export function SearchInput() {
   const [newRule, setNewRule] = useState<{ condition: RuleCondition; anchor: DOMRect } | null>(null);
 
   const [contentWidth, setContentWidth] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1024));
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const completionToken = useMemo(() => {
     const match = text.match(COMPLETION_TOKEN);
@@ -310,9 +317,10 @@ export function SearchInput() {
   const placeholderText =
     tags.length > 0 ? t('library.header.search.addFilterOrSearch') : t('library.header.search.searchOrQuery');
 
-  const INACTIVE_WIDTH = 48;
-  const PADDING_AND_ICONS_WIDTH = 100;
-  const MAX_WIDTH = 680;
+  const isCompactViewport = viewportWidth < 640;
+  const INACTIVE_WIDTH = isCompactViewport ? 40 : 48;
+  const PADDING_AND_ICONS_WIDTH = isCompactViewport ? 84 : 100;
+  const MAX_WIDTH = isCompactViewport ? Math.max(148, viewportWidth - 208) : 680;
 
   const calculatedWidth = Math.min(MAX_WIDTH, contentWidth + PADDING_AND_ICONS_WIDTH);
 
@@ -321,13 +329,13 @@ export function SearchInput() {
       <motion.div
         ref={barRef}
         animate={{ width: isActive ? calculatedWidth : INACTIVE_WIDTH }}
-        className="relative flex items-center bg-surface rounded-md h-12 overflow-hidden"
+        className="relative flex items-center bg-surface rounded-md h-10 sm:h-12 overflow-hidden shrink-0"
         initial={false}
         transition={{ type: 'spring', stiffness: 400, damping: 35 }}
         onClick={() => inputRef.current?.focus()}
       >
         <button
-          className="h-12 w-12 flex items-center justify-center text-text-primary z-10 shrink-0 bg-surface outline-hidden"
+          className="h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center text-text-primary z-10 shrink-0 bg-surface outline-hidden"
           onClick={(e) => {
             e.stopPropagation();
             if (!isActive) setIsSearchActive(true);
@@ -342,9 +350,12 @@ export function SearchInput() {
           className="flex-1 min-w-0 h-full overflow-hidden flex items-center pl-1"
           style={{ opacity: isActive ? 1 : 0, pointerEvents: isActive ? 'auto' : 'none', transition: 'opacity 0.2s' }}
         >
-          <div ref={contentRef} className="flex items-center gap-2 h-full flex-nowrap min-w-[250px] pr-2">
+          <div
+            ref={contentRef}
+            className="flex items-center gap-2 h-full flex-nowrap min-w-[120px] sm:min-w-[250px] pr-2"
+          >
             <input
-              className="grow w-full h-full bg-transparent text-text-primary placeholder-text-secondary border-none focus:outline-hidden min-w-[150px]"
+              className="grow w-full h-full bg-transparent text-text-primary placeholder-text-secondary border-none focus:outline-hidden min-w-[80px] sm:min-w-[150px]"
               onBlur={() => {
                 setCompletions([]);
                 setFieldsRect(null);
@@ -591,7 +602,7 @@ export function ViewOptionsDropdown({
     <DropdownMenu
       buttonContent={
         <>
-          <SlidersHorizontal className="w-8 h-8" />
+          <SlidersHorizontal className="w-5 h-5 sm:w-6 sm:h-6" />
           {filters.tags.length > 0 && <div className="absolute top-1 right-1 bg-accent rounded-full w-2.5 h-2.5" />}
         </>
       }
