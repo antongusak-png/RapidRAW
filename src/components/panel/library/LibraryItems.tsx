@@ -30,6 +30,7 @@ import { useCtrlClickMenuGuard } from '../../../hooks/useCtrlClickMenuGuard';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { usePainterArmed } from '../../../store/useOrganizeStore';
 import { retryThumbnail } from '../../../utils/thumbnails';
+import { filterMouseDragListeners } from '../../../utils/stylus';
 
 const BRUSH_PATHS = [
   'm14.622 17.897-10.68-2.913',
@@ -128,10 +129,13 @@ const ThumbnailComponent = ({
     setShowPlaceholder(false);
   }
 
+  const isAndroid = useSettingsStore((s) => s.osPlatform === 'android');
+
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
   });
+  const dragListeners = useMemo(() => filterMouseDragListeners(listeners, isAndroid), [listeners, isAndroid]);
 
   const baseName = useMemo(() => libraryName(path), [path]);
   const isVirtualCopy = path.includes('?vc=');
@@ -205,7 +209,7 @@ const ThumbnailComponent = ({
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
+      {...dragListeners}
       {...attributes}
       className={clsx(
         'w-full h-full bg-surface rounded-md overflow-hidden cursor-pointer group relative flex flex-col transition-all duration-150 [-webkit-mask-image:-webkit-radial-gradient(white,black)]',
@@ -261,6 +265,7 @@ const ThumbnailComponent = ({
               >
                 <img
                   alt={path.split(/[\\/]/).pop()}
+                  draggable={false}
                   className={clsx(
                     'w-full h-full transition-transform duration-300 relative',
                     thumbnailAspectRatio === ThumbnailAspectRatio.Contain ? 'object-contain' : 'object-cover',
@@ -530,10 +535,13 @@ const ListItemComponent = ({
     setShowPlaceholder(false);
   }
 
+  const isAndroid = useSettingsStore((s) => s.osPlatform === 'android');
+
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
   });
+  const dragListeners = useMemo(() => filterMouseDragListeners(listeners, isAndroid), [listeners, isAndroid]);
 
   const baseName = useMemo(() => libraryName(path), [path]);
   const isVirtualCopy = path.includes('?vc=');
@@ -640,8 +648,9 @@ const ListItemComponent = ({
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
+      {...dragListeners}
       {...attributes}
+      data-bench-id="thumbnail"
       className={`flex items-center w-full h-full cursor-pointer transition-all duration-150 ${borderClass} ${roundingClass} ${stateClass} ${isDragging ? 'opacity-50 ring-2 ring-accent z-50' : ''}`}
       style={paintCursor}
       {...ctrlClickMenuGuard}
@@ -695,6 +704,7 @@ const ListItemComponent = ({
                 >
                   <img
                     alt={baseName}
+                    draggable={false}
                     className={`w-full h-full relative ${
                       thumbnailAspectRatio === ThumbnailAspectRatio.Cover ? 'object-cover' : 'object-contain'
                     }`}

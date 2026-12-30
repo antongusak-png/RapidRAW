@@ -1,14 +1,58 @@
+import type { useDraggable } from '@dnd-kit/core';
 import type { BrushSettings } from '../types/editor';
+
+type DraggableListeners = ReturnType<typeof useDraggable>['listeners'];
 
 declare global {
   interface Window {
     AndroidSystemUI?: {
       syncTheme(isLight: boolean, bgColorHex: string): void;
       requestInsets(): void;
+      setStylusDrawingActive?(active: boolean): void;
+      moveTaskToBack?(): void;
     };
     __onAndroidStylusBarrel?: (pressed: boolean) => void;
+    __onAndroidTrimMemory?: (level: number) => void;
+    __handleAndroidBack?: () => void;
   }
 }
+
+export const filterMouseDragListeners = (listeners: DraggableListeners, isAndroid: boolean): DraggableListeners => {
+  if (!listeners || !isAndroid) return listeners;
+  const originalPointerDown = listeners.onPointerDown;
+  if (typeof originalPointerDown !== 'function') return listeners;
+  return {
+    ...listeners,
+    onPointerDown: (event: { pointerType?: string }) => {
+      if (event.pointerType !== 'mouse') return;
+      originalPointerDown(event);
+    },
+  };
+};
+
+interface SafeAreaInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const readSafeAreaInsets = (): SafeAreaInsets => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  const style = getComputedStyle(document.documentElement);
+  const parseInset = (prop: string) => {
+    const parsed = parseFloat(style.getPropertyValue(prop));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+  return {
+    top: parseInset('--safe-area-inset-top'),
+    right: parseInset('--safe-area-inset-right'),
+    bottom: parseInset('--safe-area-inset-bottom'),
+    left: parseInset('--safe-area-inset-left'),
+  };
+};
 
 interface StylusDynamics {
   smoothedPressure: number;
@@ -19,7 +63,7 @@ interface StylusDynamics {
   angle?: number;
 }
 
-const PEN_TOUCH_SUPPRESS_MS = 260;
+const PEN_TOUCH_SUPPRESS_MS = 200;
 
 let penDown = false;
 let penHovering = false;

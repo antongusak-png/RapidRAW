@@ -211,7 +211,7 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
           <div className="absolute inset-0 translate-x-1 -translate-y-1 rounded-lg bg-surface ring-1 ring-border-color/60 shadow-lg" />
         )}
         <div className="absolute inset-0 rounded-lg shadow-xl ring-2 ring-accent bg-surface overflow-hidden">
-          {url && <img src={url} className="w-full h-full object-cover" />}
+          {url && <img src={url} draggable={false} className="w-full h-full object-cover" />}
         </div>
         {count > 1 && (
           <div className="absolute -top-2 -right-2 min-w-5 h-5 px-1.5 flex items-center justify-center bg-accent text-button-text text-[11px] font-semibold rounded-full shadow-md">
@@ -404,7 +404,7 @@ function App() {
       effectiveRatio = adjustments.aspectRatio;
     }
     const desiredImageHeight = viewportSize.width / effectiveRatio;
-    const topUiEstimation = !appSettings?.decorations && !isWindowFullScreen ? 110 : 60;
+    const topUiEstimation = isAndroid ? 56 : !appSettings?.decorations && !isWindowFullScreen ? 110 : 60;
     const totalDesiredTopHeight = desiredImageHeight + topUiEstimation;
     const calculatedBottomHeight = Math.round(viewportSize.height - totalDesiredTopHeight);
     return Math.max(halfScreenHeight, calculatedBottomHeight);
@@ -974,13 +974,61 @@ function App() {
 
   const layoutSensors = useSensors(useSensor(PointerSensor, LAYOUT_SENSOR_OPTIONS));
   const isDndDragging = useRef(false);
+  const resetDragState = useCallback(() => {
+    isDndDragging.current = false;
+    lastPointer = null;
+    window.removeEventListener('pointermove', trackPointer, true);
+    setLayoutDragItem(null);
+    setActiveImageDragItem(null);
+    setActiveChipDrag(null);
+  }, [setLayoutDragItem]);
+
   useEffect(() => {
     const keepDragEscape = (event: KeyboardEvent) => {
-      if (event.code === 'Escape' && isDndDragging.current) event.stopPropagation();
+      if (event.code === 'Escape' && isDndDragging.current) {
+        event.stopPropagation();
+        resetDragState();
+      }
     };
     document.addEventListener('keydown', keepDragEscape);
     return () => document.removeEventListener('keydown', keepDragEscape);
-  }, []);
+  }, [resetDragState]);
+
+  useEffect(() => {
+    resetDragState();
+  }, [activeView, resetDragState]);
+
+  const hasActiveDragOverlay = Boolean(activeLayoutDragItem || activeImageDragItem || activeChipDrag);
+
+  useEffect(() => {
+    if (!hasActiveDragOverlay) return;
+    let pointerUpRaf: number | null = null;
+    const clearIfStuck = () => resetDragState();
+    const handleVisibilityChange = () => {
+      if (document.hidden) resetDragState();
+    };
+    const handlePointerUp = () => {
+      if (pointerUpRaf !== null) cancelAnimationFrame(pointerUpRaf);
+      pointerUpRaf = requestAnimationFrame(() => {
+        pointerUpRaf = null;
+        if (isDndDragging.current) resetDragState();
+      });
+    };
+    window.addEventListener('pointercancel', clearIfStuck, true);
+    window.addEventListener('lostpointercapture', clearIfStuck, true);
+    window.addEventListener('pointerup', handlePointerUp, true);
+    window.addEventListener('blur', clearIfStuck);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      if (pointerUpRaf !== null) cancelAnimationFrame(pointerUpRaf);
+      window.removeEventListener('pointercancel', clearIfStuck, true);
+      window.removeEventListener('lostpointercapture', clearIfStuck, true);
+      window.removeEventListener('pointerup', handlePointerUp, true);
+      window.removeEventListener('blur', clearIfStuck);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hasActiveDragOverlay, resetDragState]);
+
   const handleDragStart = (e: any) => {
     isDndDragging.current = true;
     lastPointer = null;
@@ -1013,14 +1061,6 @@ function App() {
         rightPanelWidth: getReopenedPanelWidth(state.rightPanelWidth),
       }));
     }
-  };
-
-  const resetDragState = () => {
-    isDndDragging.current = false;
-    window.removeEventListener('pointermove', trackPointer, true);
-    setLayoutDragItem(null);
-    setActiveImageDragItem(null);
-    setActiveChipDrag(null);
   };
 
   const handleDragEnd = (e: any) => {

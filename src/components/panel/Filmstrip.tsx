@@ -18,6 +18,7 @@ import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
 import { useAspectRatioMap } from '../../hooks/useAspectRatioMap';
+import { filterMouseDragListeners } from '../../utils/stylus';
 
 const HORIZONTAL_PADDING = 4;
 const ITEM_GAP = 8;
@@ -92,10 +93,12 @@ const FilmstripThumbnail = memo(
     } = imageFile;
     const duration = useVideoDuration(path, isVideo);
 
+    const isAndroid = useSettingsStore((s) => s.osPlatform === 'android');
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
       id: `filmstrip-image-${path}`,
       data: { type: 'library-image', path },
     });
+    const dragListeners = useMemo(() => filterMouseDragListeners(listeners, isAndroid), [listeners, isAndroid]);
 
     const colorLabel = COLOR_LABELS.find((c: Color) => c.name === label);
     const isVirtualCopy = path.includes('?vc=');
@@ -165,7 +168,7 @@ const FilmstripThumbnail = memo(
     return (
       <div
         ref={setNodeRef}
-        {...listeners}
+        {...dragListeners}
         {...attributes}
         className={clsx(
           'h-full w-full rounded-md overflow-hidden cursor-pointer shrink-0 group relative transition-all duration-150 bg-surface',
@@ -204,12 +207,14 @@ const FilmstripThumbnail = memo(
                 {thumbnailAspectRatio === ThumbnailAspectRatio.Contain && (
                   <img
                     alt=""
+                    draggable={false}
                     className="absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-50"
                     src={layer.url}
                   />
                 )}
                 <img
                   alt={truncatedTitle}
+                  draggable={false}
                   className={`${imageClasses} ${fitClass} relative`}
                   loading="lazy"
                   decoding="async"
