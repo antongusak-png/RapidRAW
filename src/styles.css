@@ -903,7 +903,24 @@
   background-color: var(--rc-focus-color);
 }
 
+[data-bench-id='thumbnail'] {
+  contain: layout style paint;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+[data-bench-id='thumbnail'] img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
 @media (pointer: coarse) {
+  [data-bench-id='thumbnail'] img {
+    transition: none;
+  }
+
   .ReactCrop .ReactCrop__drag-handle::after {
     width: 24px;
     height: 24px;
@@ -947,5 +964,11 @@
     position: absolute;
     inset-inline: 0;
     inset-block: -0.75rem;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 767px) {
+  .adjustment-panel-scroll {
+    padding-inline: 1.125rem;
   }
 }

@@ -99,7 +99,7 @@ pub(crate) fn poll_mapped_buffer(
     {
         let start = std::time::Instant::now();
         let mut polls = 0u32;
-        let mut sleep_ms = 1u64;
+        let mut sleep_us = 250u64;
         loop {
             if let Err(e) = device.poll(wgpu::PollType::Poll) {
                 return Err(format!("{} poll failed: {}", context_label, e));
@@ -123,14 +123,14 @@ pub(crate) fn poll_mapped_buffer(
                             elapsed.as_secs_f32()
                         ));
                     }
-                    if polls < 2 {
+                    if polls < 3 {
                         std::thread::yield_now();
                     } else {
                         let remaining = timeout.saturating_sub(elapsed);
                         std::thread::sleep(
-                            std::time::Duration::from_millis(sleep_ms).min(remaining),
+                            std::time::Duration::from_micros(sleep_us).min(remaining),
                         );
-                        sleep_ms = (sleep_ms * 2).min(10);
+                        sleep_us = (sleep_us * 2).min(8_000);
                     }
                     polls = polls.saturating_add(1);
                 }

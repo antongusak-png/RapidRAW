@@ -349,7 +349,15 @@ fn batch_workers() -> usize {
         };
         sys.refresh_memory();
         let ram_limit = (sys.total_memory() / RAM_PER_BATCH_DECODE_BYTES).max(1) as usize;
-        rayon::current_num_threads().min(ram_limit).max(1)
+        let workers = rayon::current_num_threads().min(ram_limit).max(1);
+        #[cfg(target_os = "android")]
+        {
+            workers.min(4)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            workers
+        }
     })
 }
 

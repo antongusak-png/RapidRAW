@@ -206,11 +206,19 @@ pub fn get_or_init_gpu_context(
         instance_desc.backends = wgpu::Backends::PRIMARY;
     }
 
+    #[cfg(target_os = "android")]
+    let prefer_android_vulkan = std::env::var("WGPU_BACKEND").is_err();
+    #[cfg(target_os = "android")]
+    if prefer_android_vulkan {
+        instance_desc.backends = wgpu::Backends::VULKAN;
+    }
+
     crate::render::gpu::fallback::begin_attempt(
         &std::env::var("WGPU_BACKEND").unwrap_or_else(|_| "auto".to_string()),
     );
 
-    let instance = wgpu::Instance::new(instance_desc);
+    #[allow(unused_mut)]
+    let mut instance = wgpu::Instance::new(instance_desc);
 
     #[cfg(not(target_os = "android"))]
     let surface_opt = {
@@ -249,12 +257,34 @@ pub fn get_or_init_gpu_context(
     #[cfg(target_os = "android")]
     let surface_opt: Option<(wgpu::Surface, PlatformSurface)> = None;
 
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        compatible_surface: surface_opt.as_ref().map(|(surface, _)| surface),
-        ..Default::default()
-    }))
-    .map_err(|e| {
+    let adapter_result =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: surface_opt.as_ref().map(|(surface, _)| surface),
+            ..Default::default()
+        }));
+
+    #[cfg(target_os = "android")]
+    let adapter_result = match adapter_result {
+        Ok(adapter) => Ok(adapter),
+        Err(vulkan_err) if prefer_android_vulkan => {
+            log::warn!(
+                "Android Vulkan adapter unavailable ({}), falling back to all wgpu backends",
+                vulkan_err
+            );
+            let mut fallback_desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            fallback_desc.backends = wgpu::Backends::all();
+            instance = wgpu::Instance::new(fallback_desc);
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                ..Default::default()
+            }))
+        }
+        Err(e) => Err(e),
+    };
+
+    let adapter = adapter_result.map_err(|e| {
         crate::render::gpu::fallback::abandon_attempt();
         format!("Failed to find a wgpu adapter: {}", e)
     })?;

@@ -115,7 +115,13 @@ fn process_preview_job(
         PreviewTarget::Editor => interactive_divisor,
         PreviewTarget::Viewer => 1.0,
     };
-    let small_preview_dim = (preview_dim as f32 / interactive_divisor) as u32;
+    #[cfg(target_os = "android")]
+    let interactive_divisor = if target == PreviewTarget::Editor && preview_dim > 1440 {
+        interactive_divisor.max(preview_dim as f32 / 1440.0)
+    } else {
+        interactive_divisor
+    };
+    let small_preview_dim = (preview_dim as f32 / interactive_divisor).round().max(1.0) as u32;
 
     let mut cached_preview_lock = state
         .cached_preview_for(target)

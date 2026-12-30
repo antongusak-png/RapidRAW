@@ -907,6 +907,9 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
     let state = app_handle.state::<AppState>();
     let manager = state.thumbnail_manager.clone();
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    #[cfg(target_os = "android")]
+    let thread_count = settings.thumbnail_worker_threads.unwrap_or(3).clamp(1, 4);
+    #[cfg(not(target_os = "android"))]
     let thread_count = settings.thumbnail_worker_threads.unwrap_or(4).clamp(1, 16);
 
     for worker in 0..thread_count {
