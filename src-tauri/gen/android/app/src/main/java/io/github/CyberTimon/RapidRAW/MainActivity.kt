@@ -69,7 +69,7 @@ class MainActivity : TauriActivity() {
     }
 
     ViewCompat.requestApplyInsets(rootView)
-    addOnMultiWindowModeChangedListener { refreshWindowInsets(true) }
+    addOnMultiWindowModeChangedListener { _ -> refreshWindowInsets(true) }
   }
 
   override fun onResume() {
@@ -106,8 +106,12 @@ class MainActivity : TauriActivity() {
     if (rootView != null) {
       ViewCompat.requestApplyInsets(rootView)
       rootView.post {
-        ViewCompat.getRootWindowInsets(rootView)?.let { updateInsetsFromWindowInsets(it, force) }
-          ?: if (force) pushInsetsToWebView(true)
+        val insets = ViewCompat.getRootWindowInsets(rootView)
+        if (insets != null) {
+          updateInsetsFromWindowInsets(insets, force)
+        } else if (force) {
+          pushInsetsToWebView(true)
+        }
       }
     } else if (force) {
       pushInsetsToWebView(true)
@@ -382,7 +386,7 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun moveTaskToBack() {
       runOnUiThread {
-        moveTaskToBack(true)
+        this@MainActivity.moveTaskToBack(true)
       }
     }
   }
