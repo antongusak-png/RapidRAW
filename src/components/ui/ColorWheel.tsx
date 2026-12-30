@@ -368,6 +368,7 @@ const ColorWheel = ({
             onPointerMove={handleWheelPointerMove}
             onPointerUp={handleWheelPointerEnd}
             onPointerCancel={handleWheelPointerEnd}
+            onLostPointerCapture={handleWheelPointerEnd}
             onMouseDownCapture={handleDragStart}
             onTouchStartCapture={handleWheelTouchStartCapture}
             onTouchEnd={handleWheelTouchEnd}

@@ -11,6 +11,7 @@ import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
 import { markPenDown, markPenHovering, rgbCssToHex, setAndroidStylusBarrel } from '../utils/stylus';
 import { COPYABLE_ADJUSTMENT_KEYS, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
+import { globalImageCache } from '../utils/ImageLRUCache';
 import { FilterCriteria, RawStatus, EditedStatus, FlagStatus, type FolderNode } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
@@ -539,6 +540,15 @@ export const useAppInitialization = ({
     window.__onAndroidStylusBarrel = (pressed: boolean) => {
       setAndroidStylusBarrel(Boolean(pressed));
     };
+    window.__onAndroidTrimMemory = (level: number) => {
+      const editor = useEditorStore.getState();
+      globalImageCache.clearExcept(editor.selectedImage?.path, [
+        editor.finalPreviewUrl,
+        editor.uncroppedAdjustedPreviewUrl,
+        editor.originalPreview?.url,
+      ]);
+      invoke(Invokes.TrimMemoryCaches, { aggressive: level === 15 || level >= 40 }).catch(() => {});
+    };
 
     const syncInsets = () => {
       window.AndroidSystemUI?.requestInsets();
@@ -562,6 +572,7 @@ export const useAppInitialization = ({
 
     return () => {
       delete window.__onAndroidStylusBarrel;
+      delete window.__onAndroidTrimMemory;
       setAndroidStylusBarrel(false);
       markPenDown(false);
       markPenHovering(false);

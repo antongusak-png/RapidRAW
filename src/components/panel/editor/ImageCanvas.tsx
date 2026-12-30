@@ -1651,8 +1651,14 @@ const ImageCanvas = memo(
     const activeStrokeIndex = useRef<number | null>(null);
     const activeBrushPointerIdRef = useRef<number | null>(null);
     const smoothedPressureRef = useRef<number | null>(null);
+    const brushFlushRafRef = useRef<number | null>(null);
+    const pendingBrushLineRef = useRef<DrawnLine | null>(null);
     const isStylusEraserRef = useRef(false);
     const [isStylusEraserActive, setIsStylusEraserActive] = useState(false);
+
+    const isEditorOverlayBlocked = useUIStore(
+      (state) => state.activeView !== 'editor' || state.openModals > 0 || state.isSettingsOpen,
+    );
 
     const [isCursorPreviewVisible, setIsCursorPreviewVisible] = useState(false);
     const cursorPreviewPosRef = useRef({ x: 0, y: 0 });
@@ -2142,9 +2148,35 @@ const ImageCanvas = memo(
     }, [maskOverlay, isMasking, isAiEditing, isVideoPlaying]);
 
     useEffect(() => {
+      const drawingEnabled = usePointerBrush && !isEditorOverlayBlocked && !isCropViewVisible && !showOriginal;
+      window.AndroidSystemUI?.setStylusDrawingActive?.(drawingEnabled);
+      return () => {
+        window.AndroidSystemUI?.setStylusDrawingActive?.(false);
+      };
+    }, [usePointerBrush, isEditorOverlayBlocked, isCropViewVisible, showOriginal]);
+
+    useEffect(() => {
+      if (isEditorOverlayBlocked || isCropViewVisible || showOriginal || !usePointerBrush) {
+        setIsCursorPreviewVisible(false);
+      }
+    }, [isEditorOverlayBlocked, isCropViewVisible, showOriginal, usePointerBrush]);
+
+    useEffect(() => {
+      if (!usePointerBrush) return;
+      const hideHoverCursor = () => setIsCursorPreviewVisible(false);
+      window.addEventListener('blur', hideHoverCursor);
+      return () => window.removeEventListener('blur', hideHoverCursor);
+    }, [usePointerBrush]);
+
+    useEffect(() => {
       if (isToolActive) {
         return;
       }
+      if (brushFlushRafRef.current !== null) {
+        cancelAnimationFrame(brushFlushRafRef.current);
+        brushFlushRafRef.current = null;
+      }
+      pendingBrushLineRef.current = null;
       isDrawing.current = false;
       activeBrushPointerIdRef.current = null;
       smoothedPressureRef.current = null;
@@ -3810,9 +3842,35 @@ const ImageCanvas = memo(
       ],
     );
 
+    const flushBrushStrokeRef = useRef(flushBrushStroke);
+    flushBrushStrokeRef.current = flushBrushStroke;
+
+    const cancelPendingBrushFlush = useCallback(() => {
+      if (brushFlushRafRef.current !== null) {
+        cancelAnimationFrame(brushFlushRafRef.current);
+        brushFlushRafRef.current = null;
+      }
+      pendingBrushLineRef.current = null;
+    }, []);
+
+    const scheduleBrushStrokeFlush = useCallback((updatedLine: DrawnLine) => {
+      pendingBrushLineRef.current = updatedLine;
+      if (brushFlushRafRef.current !== null) return;
+      brushFlushRafRef.current = requestAnimationFrame(() => {
+        brushFlushRafRef.current = null;
+        const latest = pendingBrushLineRef.current;
+        pendingBrushLineRef.current = null;
+        if (latest && isDrawing.current) {
+          flushBrushStrokeRef.current(latest);
+        }
+      });
+    }, []);
+
+    useEffect(() => cancelPendingBrushFlush, [cancelPendingBrushFlush]);
+
     const handleBrushPointerDown = useCallback(
       (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (!usePointerBrush) return;
+        if (!usePointerBrush || isEditorOverlayBlocked) return;
 
         if (e.pointerType === 'touch') {
           setIsCursorPreviewVisible(false);
@@ -3918,10 +3976,12 @@ const ImageCanvas = memo(
           tool: effectiveTool,
         };
         currentLine.current = newLine;
+        cancelPendingBrushFlush();
         flushBrushStroke(newLine);
       },
       [
         usePointerBrush,
+        isEditorOverlayBlocked,
         clientToCanvasPoint,
         syncStylusEraser,
         isCloneOrHealActive,
@@ -3945,13 +4005,17 @@ const ImageCanvas = memo(
         updateBrushCursorNode,
         brushSettings?.size,
         brushStageSize,
+        cancelPendingBrushFlush,
         flushBrushStroke,
       ],
     );
 
     const handleBrushPointerMove = useCallback(
       (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (!usePointerBrush) return;
+        if (!usePointerBrush || isEditorOverlayBlocked) {
+          setIsCursorPreviewVisible(false);
+          return;
+        }
 
         if (e.pointerType === 'touch') {
           return;
@@ -4021,13 +4085,14 @@ const ImageCanvas = memo(
             points,
           };
           currentLine.current = updatedLine;
-          flushBrushStroke(updatedLine);
+          scheduleBrushStrokeFlush(updatedLine);
         }
 
         if (e.cancelable) e.preventDefault();
       },
       [
         usePointerBrush,
+        isEditorOverlayBlocked,
         syncStylusEraser,
         clientToCanvasPoint,
         brushSettings,
@@ -4036,7 +4101,7 @@ const ImageCanvas = memo(
         effectiveZoomScale,
         imageRenderSize.scale,
         buildStrokePointFromPointer,
-        flushBrushStroke,
+        scheduleBrushStrokeFlush,
       ],
     );
 
@@ -4049,12 +4114,13 @@ const ImageCanvas = memo(
         }
         if (activeBrushPointerIdRef.current !== e.pointerId) return;
 
+        activeBrushPointerIdRef.current = null;
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
-        activeBrushPointerIdRef.current = null;
         smoothedPressureRef.current = null;
         syncStylusEraser(isAndroidStylusBarrelPressed());
+        cancelPendingBrushFlush();
 
         const pos = clientToCanvasPoint(e.clientX, e.clientY);
         if (pos) {
@@ -4063,7 +4129,14 @@ const ImageCanvas = memo(
 
         handleUp();
       },
-      [usePointerBrush, syncStylusEraser, clientToCanvasPoint, updateBrushCursorNode, handleUp],
+      [
+        usePointerBrush,
+        syncStylusEraser,
+        cancelPendingBrushFlush,
+        clientToCanvasPoint,
+        updateBrushCursorNode,
+        handleUp,
+      ],
     );
 
     const handleBrushPointerCancel = useCallback(
@@ -4075,21 +4148,25 @@ const ImageCanvas = memo(
         }
         if (activeBrushPointerIdRef.current !== e.pointerId) return;
 
+        activeBrushPointerIdRef.current = null;
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
-        activeBrushPointerIdRef.current = null;
         smoothedPressureRef.current = null;
+        cancelPendingBrushFlush();
         syncStylusEraser(false);
         setIsCursorPreviewVisible(false);
         cancelActiveStroke();
       },
-      [usePointerBrush, syncStylusEraser, cancelActiveStroke],
+      [usePointerBrush, cancelPendingBrushFlush, syncStylusEraser, cancelActiveStroke],
     );
 
     const handleBrushPointerEnter = useCallback(
       (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (!usePointerBrush) return;
+        if (!usePointerBrush || isEditorOverlayBlocked) {
+          setIsCursorPreviewVisible(false);
+          return;
+        }
         if (e.pointerType === 'touch') {
           setIsCursorPreviewVisible(false);
           return;
@@ -4103,7 +4180,7 @@ const ImageCanvas = memo(
           updateBrushCursorNode(pos, 1, 1, 0);
         }
       },
-      [usePointerBrush, syncStylusEraser, clientToCanvasPoint, updateBrushCursorNode],
+      [usePointerBrush, isEditorOverlayBlocked, syncStylusEraser, clientToCanvasPoint, updateBrushCursorNode],
     );
 
     const handleBrushPointerLeave = useCallback(
@@ -4521,6 +4598,7 @@ const ImageCanvas = memo(
                       onPointerMove={usePointerBrush ? handleBrushPointerMove : undefined}
                       onPointerUp={usePointerBrush ? handleBrushPointerUp : undefined}
                       onPointerCancel={usePointerBrush ? handleBrushPointerCancel : undefined}
+                      onLostPointerCapture={usePointerBrush ? handleBrushPointerCancel : undefined}
                       onPointerLeave={usePointerBrush ? handleBrushPointerLeave : undefined}
                       style={{
                         position: 'absolute',

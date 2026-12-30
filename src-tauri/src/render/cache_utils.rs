@@ -766,3 +766,26 @@ pub fn clear_session_caches(state: tauri::State<AppState>) {
         uncropped_source_cache.clear();
     }
 }
+
+#[tauri::command]
+pub fn trim_memory_caches(aggressive: bool, state: tauri::State<AppState>) {
+    if let Ok(mut decoded_cache) = state.decoded_image_cache.lock() {
+        decoded_cache.clear();
+    }
+    if let Ok(mut thumb_cache) = state.thumbnail_source_cache.lock() {
+        thumb_cache.clear();
+    }
+    if let Ok(mut uncropped_source_cache) = state.uncropped_source_cache.lock() {
+        uncropped_source_cache.clear();
+    }
+    if let Ok(mut mask_cache) = state.mask_cache.lock() {
+        mask_cache.clear();
+    }
+    if aggressive {
+        for target in PreviewTarget::ALL {
+            clear_preview_slot(&state, target);
+        }
+        clear_mask_sources(&state);
+        clear_preview_stage_caches(&state);
+    }
+}

@@ -246,4 +246,5 @@ export enum Invokes {
   LrBridgeStatus = 'lr_bridge_status',
   LrBridgeInstallPlugin = 'lr_bridge_install_plugin',
   UnlinkCatalog = 'unlink_catalog',
+  TrimMemoryCaches = 'trim_memory_caches',
 }

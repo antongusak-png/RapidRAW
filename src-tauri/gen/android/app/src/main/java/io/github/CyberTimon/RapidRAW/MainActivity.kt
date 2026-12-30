@@ -1,5 +1,6 @@
 package io.github.CyberTimon.RapidRAW
 
+import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -24,8 +25,10 @@ class MainActivity : TauriActivity() {
   private var insetRightCssPx: Float = 0f
   private var insetBottomCssPx: Float = 0f
   private var insetLeftCssPx: Float = 0f
+  private var lastPushedInsetsKey: String = ""
   private val barrelEraserPointerIds = HashSet<Int>()
   private var lastStylusBarrelPressed: Boolean = false
+  @Volatile private var stylusDrawingActive: Boolean = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge(
@@ -61,21 +64,53 @@ class MainActivity : TauriActivity() {
 
     ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
       view.setPadding(0, 0, 0, 0)
-      updateInsetsFromWindowInsets(insets)
+      updateInsetsFromWindowInsets(insets, false)
       insets
     }
 
     ViewCompat.requestApplyInsets(rootView)
+    addOnMultiWindowModeChangedListener { refreshWindowInsets(true) }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    refreshWindowInsets(false)
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      refreshWindowInsets(false)
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    refreshWindowInsets(true)
+  }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+      runOnUiThread {
+        webView?.evaluateJavascript(
+          "window.__onAndroidTrimMemory && window.__onAndroidTrimMemory($level)",
+          null,
+        )
+      }
+    }
+  }
+
+  private fun refreshWindowInsets(force: Boolean) {
     val rootView: View? = findViewById(android.R.id.content)
     if (rootView != null) {
       ViewCompat.requestApplyInsets(rootView)
       rootView.post {
-        ViewCompat.getRootWindowInsets(rootView)?.let { updateInsetsFromWindowInsets(it) }
+        ViewCompat.getRootWindowInsets(rootView)?.let { updateInsetsFromWindowInsets(it, force) }
+          ?: if (force) pushInsetsToWebView(true)
       }
+    } else if (force) {
+      pushInsetsToWebView(true)
     }
   }
 
@@ -88,16 +123,15 @@ class MainActivity : TauriActivity() {
     webView.settings.useWideViewPort = true
     webView.addJavascriptInterface(AndroidSystemUiBridge(), "AndroidSystemUI")
 
-    val rootView: View? = findViewById(android.R.id.content)
-    if (rootView != null) {
-      ViewCompat.getRootWindowInsets(rootView)?.let { updateInsetsFromWindowInsets(it) }
-      ViewCompat.requestApplyInsets(rootView)
-    }
-    webView.postDelayed({ pushInsetsToWebView() }, 250)
+    refreshWindowInsets(true)
+    webView.postDelayed({ pushInsetsToWebView(true) }, 250)
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
-        this@MainActivity.webView?.evaluateJavascript("window.__handleAndroidBack()", null)
+        this@MainActivity.webView?.evaluateJavascript(
+          "window.__handleAndroidBack && window.__handleAndroidBack()",
+          null,
+        )
       }
     })
   }
@@ -106,7 +140,11 @@ class MainActivity : TauriActivity() {
     val actionMasked = ev.actionMasked
     val hasStylus = hasStylusPointer(ev)
 
-    if (hasStylus && (actionMasked == MotionEvent.ACTION_DOWN || actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+    if (
+      hasStylus &&
+      stylusDrawingActive &&
+      (actionMasked == MotionEvent.ACTION_DOWN || actionMasked == MotionEvent.ACTION_POINTER_DOWN)
+    ) {
       webView?.requestUnbufferedDispatch(ev)
     }
 
@@ -280,7 +318,7 @@ class MainActivity : TauriActivity() {
     controller.isAppearanceLightNavigationBars = isLight
   }
 
-  private fun updateInsetsFromWindowInsets(insets: WindowInsetsCompat) {
+  private fun updateInsetsFromWindowInsets(insets: WindowInsetsCompat, force: Boolean) {
     val safeBars = insets.getInsets(
       WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
     )
@@ -294,15 +332,18 @@ class MainActivity : TauriActivity() {
     insetRightCssPx = safeBars.right / density
     insetBottomCssPx = bottomPx / density
     insetLeftCssPx = safeBars.left / density
-    pushInsetsToWebView()
+    pushInsetsToWebView(force)
   }
 
-  private fun pushInsetsToWebView() {
+  private fun pushInsetsToWebView(force: Boolean) {
     val view = webView ?: return
     val top = String.format(Locale.US, "%.2fpx", insetTopCssPx)
     val right = String.format(Locale.US, "%.2fpx", insetRightCssPx)
     val bottom = String.format(Locale.US, "%.2fpx", insetBottomCssPx)
     val left = String.format(Locale.US, "%.2fpx", insetLeftCssPx)
+    val key = "$top|$right|$bottom|$left"
+    if (!force && key == lastPushedInsetsKey) return
+    lastPushedInsetsKey = key
     val js =
       "(function(){var r=document.documentElement;if(!r)return;var s=r.style;" +
         "s.setProperty('--safe-area-inset-top','$top');" +
@@ -322,20 +363,26 @@ class MainActivity : TauriActivity() {
       }
       runOnUiThread {
         applySystemBarAppearance(isLight, parsedColor)
-        pushInsetsToWebView()
+        pushInsetsToWebView(true)
       }
     }
 
     @JavascriptInterface
     fun requestInsets() {
       runOnUiThread {
-        val rootView: View? = findViewById(android.R.id.content)
-        if (rootView != null) {
-          ViewCompat.getRootWindowInsets(rootView)?.let { updateInsetsFromWindowInsets(it) }
-          ViewCompat.requestApplyInsets(rootView)
-        } else {
-          pushInsetsToWebView()
-        }
+        refreshWindowInsets(true)
+      }
+    }
+
+    @JavascriptInterface
+    fun setStylusDrawingActive(active: Boolean) {
+      stylusDrawingActive = active
+    }
+
+    @JavascriptInterface
+    fun moveTaskToBack() {
+      runOnUiThread {
+        moveTaskToBack(true)
       }
     }
   }

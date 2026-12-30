@@ -82,11 +82,20 @@ class ImageLRUCache {
     this.protectedBlobUrls.clear();
   }
 
-  private cleanupEntry(old: ImageCacheEntry, replacement?: ImageCacheEntry): void {
+  clearExcept(keepKey?: string | null, keepUrls?: ReadonlyArray<string | null | undefined>): void {
+    const keepUrlSet = new Set(keepUrls?.filter((url): url is string => Boolean(url)));
+    for (const [key, entry] of [...this.cache.entries()]) {
+      if (keepKey && key === keepKey) continue;
+      this.cleanupEntry(entry, undefined, keepUrlSet);
+      this.cache.delete(key);
+    }
+  }
+
+  private cleanupEntry(old: ImageCacheEntry, replacement?: ImageCacheEntry, keepUrls?: ReadonlySet<string>): void {
     const revokeIfUnused = (url: string | null) => {
       if (!url?.startsWith('blob:')) return;
       const reused = replacement && (replacement.finalPreviewUrl === url || replacement.uncroppedPreviewUrl === url);
-      if (!reused) {
+      if (!reused && !keepUrls?.has(url)) {
         this.protectedBlobUrls.delete(url);
         URL.revokeObjectURL(url);
       }

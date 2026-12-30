@@ -6,6 +6,7 @@ import { Option as AppOption, OPTION_SEPARATOR } from '../types/ui';
 import clsx from 'clsx';
 import Shortcut from '../components/ui/Shortcut';
 import { useShortcut } from '../hooks/useShortcuts';
+import { readSafeAreaInsets } from '../utils/stylus';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -39,17 +40,36 @@ interface MenuAnchor {
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
+const safeViewportBounds = () => {
+  const insets = readSafeAreaInsets();
+  const top = insets.top + VIEWPORT_MARGIN;
+  const bottom = window.innerHeight - insets.bottom - VIEWPORT_MARGIN;
+  const left = insets.left + VIEWPORT_MARGIN;
+  const right = window.innerWidth - insets.right - VIEWPORT_MARGIN;
+  return {
+    top,
+    bottom,
+    left,
+    right,
+    maxHeight: Math.max(120, bottom - top),
+    maxWidth: Math.max(160, right - left),
+  };
+};
+
 const anchoredPosition = ({ rect, placement }: MenuAnchor, width: number, height: number) => {
+  const bounds = safeViewportBounds();
+  const clampedHeight = Math.min(height, bounds.maxHeight);
   const below = rect.bottom + MENU_GAP;
-  const above = rect.top - height - MENU_GAP;
-  const fitsBelow = below + height <= window.innerHeight - VIEWPORT_MARGIN;
-  const fitsAbove = above >= VIEWPORT_MARGIN;
+  const above = rect.top - clampedHeight - MENU_GAP;
+  const fitsBelow = below + clampedHeight <= bounds.bottom;
+  const fitsAbove = above >= bounds.top;
   const onTop = placement === 'above-center' ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
   const left = placement === 'above-center' ? rect.left + rect.width / 2 - width / 2 : rect.left;
   return {
-    left: clamp(left, VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN),
-    top: onTop ? above : below,
+    left: clamp(left, bounds.left, bounds.right - width),
+    top: clamp(onTop ? above : below, bounds.top, bounds.bottom - clampedHeight),
     origin: `${placement === 'above-center' ? 'center' : 'left'} ${onTop ? 'bottom' : 'top'}`,
+    maxHeight: bounds.maxHeight,
   };
 };
 
@@ -99,24 +119,18 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
         return;
       }
 
+      const bounds = safeViewportBounds();
+      const clampedHeight = Math.min(subMenuHeight, bounds.maxHeight);
       let top = parentRect.top;
       let left = parentRect.right - 4;
 
-      if (left + subMenuWidth > window.innerWidth) {
+      if (left + subMenuWidth > bounds.right) {
         left = parentRect.left - subMenuWidth + 4;
       }
-      if (left < 0) {
-        left = 5;
-      }
+      left = clamp(left, bounds.left, bounds.right - subMenuWidth);
+      top = clamp(top, bounds.top, bounds.bottom - clampedHeight);
 
-      if (top + subMenuHeight > window.innerHeight) {
-        top = window.innerHeight - subMenuHeight - 5;
-      }
-      if (top < 0) {
-        top = 5;
-      }
-
-      setStyle({ top: `${top}px`, left: `${left}px`, opacity: 1 });
+      setStyle({ top: `${top}px`, left: `${left}px`, opacity: 1, maxHeight: `${bounds.maxHeight}px` });
 
       const isRightSide = left >= parentRect.right - 10;
       let path: string;
@@ -178,9 +192,10 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
       >
         <div
           className={clsx(
-            'backdrop-blur-md rounded-lg shadow-xl',
-            !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-56 max-w-72',
+            'backdrop-blur-md rounded-lg shadow-xl overflow-y-auto',
+            !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-56 max-w-[min(18rem,calc(100vw-1.5rem))]',
           )}
+          style={style.maxHeight ? { maxHeight: style.maxHeight } : undefined}
           role="menu"
         >
           {CustomComponent && customOption ? (
@@ -263,7 +278,7 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
             option.onClick();
             hideContextMenu();
           }
-          if (!option.disabled && option.submenu && hasInteractiveSubmenu) {
+          if (!option.disabled && option.submenu) {
             openSubmenu(path);
           }
         }}
@@ -308,11 +323,17 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
 
 function ContextMenu() {
   const { menuState, hideContextMenu, menuRef, menuId } = useContextMenu();
-  const { isVisible, x, y, options, anchor } = menuState;
+  const { isVisible, x, y, maxHeight, options, anchor } = menuState;
   const iconSlot = hasIcons(options);
   const customOption = customOf(options);
   const CustomComponent = customOption?.customComponent;
-  const [anchored, setAnchored] = useState<{ id: number; left: number; top: number; origin: string } | null>(null);
+  const [anchored, setAnchored] = useState<{
+    id: number;
+    left: number;
+    top: number;
+    origin: string;
+    maxHeight: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
     const element = menuRef.current;
@@ -321,6 +342,7 @@ function ContextMenu() {
   }, [isVisible, anchor, menuId, menuRef]);
 
   const placed = anchor && anchored?.id === menuId ? anchored : null;
+  const resolvedMaxHeight = anchor ? placed?.maxHeight : maxHeight;
   const style = anchor
     ? placed
       ? { top: placed.top, left: placed.left, transformOrigin: placed.origin }
@@ -343,9 +365,10 @@ function ContextMenu() {
         >
           <div
             className={clsx(
-              'backdrop-blur-md rounded-lg shadow-xl',
-              !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-64 max-w-80',
+              'backdrop-blur-md rounded-lg shadow-xl overflow-y-auto',
+              !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-64 max-w-[min(20rem,calc(100vw-1.5rem))]',
             )}
+            style={resolvedMaxHeight ? { maxHeight: `${resolvedMaxHeight}px` } : undefined}
             role="menu"
           >
             {CustomComponent && customOption ? (
@@ -376,13 +399,17 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const submenuTimeoutRef = useRef<any>(null);
 
   const showContextMenu = useCallback((x: number, y: number, options: Array<Option>) => {
-    const menuWidth = 320;
-    const menuHeight =
+    const bounds = safeViewportBounds();
+    const menuWidth = Math.min(320, bounds.maxWidth);
+    const estimatedHeight =
       options.reduce((acc: number, opt: Option) => acc + (opt.type === OPTION_SEPARATOR ? 9 : 32), 0) + 12;
-    const adjustedX = x + menuWidth > window.innerWidth ? window.innerWidth - menuWidth - 10 : x;
-    const adjustedY = y + menuHeight > window.innerHeight ? window.innerHeight - menuHeight - 10 : y;
+    const menuHeight = Math.min(estimatedHeight, bounds.maxHeight);
+    const rawX = x + menuWidth > bounds.right ? bounds.right - menuWidth : x;
+    const rawY = y + menuHeight > bounds.bottom ? bounds.bottom - menuHeight : y;
+    const adjustedX = clamp(rawX, bounds.left, bounds.right - menuWidth);
+    const adjustedY = clamp(rawY, bounds.top, bounds.bottom - menuHeight);
 
-    setMenuState({ isVisible: true, x: adjustedX, y: adjustedY, options });
+    setMenuState({ isVisible: true, x: adjustedX, y: adjustedY, maxHeight: bounds.maxHeight, options });
     setMenuId((id) => id + 1);
     setActiveSubmenu(null);
   }, []);

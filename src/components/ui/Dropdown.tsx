@@ -6,6 +6,7 @@ import Input from './Input';
 import Text from './Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../types/typography';
 import clsx from 'clsx';
+import { readSafeAreaInsets } from '../../utils/stylus';
 
 const MENU_GAP = 8;
 
@@ -93,18 +94,25 @@ const Dropdown = <T extends React.Key>({
       if (!trigger) {
         return;
       }
+      const insets = readSafeAreaInsets();
+      const topBound = insets.top + MENU_GAP;
+      const bottomBound = window.innerHeight - insets.bottom - MENU_GAP;
+      const leftBound = insets.left + MENU_GAP;
+      const rightBound = window.innerWidth - insets.right - MENU_GAP;
       const height = menuRef.current?.offsetHeight ?? 0;
-      const spaceBelow = window.innerHeight - trigger.bottom - MENU_GAP * 2;
-      const spaceAbove = trigger.top - MENU_GAP * 2;
-      const up = trigger.bottom + MENU_GAP + height > window.innerHeight && spaceAbove > spaceBelow;
-      const maxWidth = Math.max(160, window.innerWidth - MENU_GAP * 2);
+      const spaceBelow = Math.max(0, bottomBound - trigger.bottom - MENU_GAP);
+      const spaceAbove = Math.max(0, trigger.top - topBound - MENU_GAP);
+      const up = trigger.bottom + MENU_GAP + height > bottomBound && spaceAbove > spaceBelow;
+      const maxWidth = Math.max(160, rightBound - leftBound);
       const width = Math.min(trigger.width, maxWidth);
-      const left = Math.max(MENU_GAP, Math.min(trigger.left, window.innerWidth - width - MENU_GAP));
+      const left = Math.max(leftBound, Math.min(trigger.left, rightBound - width));
+      const availableHeight = Math.max(120, up ? spaceAbove : spaceBelow);
       setOpensUp(up);
       setMenuStyle({
         left,
         width,
         maxWidth,
+        maxHeight: availableHeight,
         ...(up ? { bottom: window.innerHeight - trigger.top + MENU_GAP } : { top: trigger.bottom + MENU_GAP }),
       });
     };
@@ -198,6 +206,7 @@ const Dropdown = <T extends React.Key>({
                 aria-orientation="vertical"
                 className="bg-surface/95 backdrop-blur-md rounded-lg shadow-xl p-1.5 max-h-80 overflow-y-auto"
                 role="listbox"
+                style={menuStyle.maxHeight ? { maxHeight: `min(20rem, ${menuStyle.maxHeight}px)` } : undefined}
               >
                 {showSearch && (
                   <Input

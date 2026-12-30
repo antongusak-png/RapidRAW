@@ -123,9 +123,22 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     force_c_numeric_locale();
 
-    let _ = rayon::ThreadPoolBuilder::new()
-        .stack_size(8 * 1024 * 1024)
-        .build_global();
+    #[cfg(target_os = "android")]
+    {
+        let android_threads = std::thread::available_parallelism()
+            .map(|n| n.get().saturating_sub(2).clamp(2, 4))
+            .unwrap_or(4);
+        let _ = rayon::ThreadPoolBuilder::new()
+            .num_threads(android_threads)
+            .stack_size(8 * 1024 * 1024)
+            .build_global();
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = rayon::ThreadPoolBuilder::new()
+            .stack_size(8 * 1024 * 1024)
+            .build_global();
+    }
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let launch_req = resolve_gui_launch_paths(
@@ -687,6 +700,7 @@ pub fn run() {
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,
+            render::cache_utils::trim_memory_caches,
             app::settings::load_settings,
             app::settings::save_settings,
             app::settings::set_ui_scale,

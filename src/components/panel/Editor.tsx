@@ -1379,12 +1379,15 @@ export default function Editor({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.type === 'lostpointercapture' && e.target !== e.currentTarget) return;
+      const isCancelled = e.type === 'pointercancel' || e.type === 'lostpointercapture';
+
       if (e.pointerType === 'pen') {
         markPenDown(false);
       }
 
       if (straightenDragStartRef.current) {
-        if (isStraightenDraggingRef.current && straightenDragCurrentRef.current) {
+        if (!isCancelled && isStraightenDraggingRef.current && straightenDragCurrentRef.current) {
           const correction = calculateStraightenAngle(
             straightenDragCurrentRef.current.x - straightenDragStartRef.current.x,
             straightenDragCurrentRef.current.y - straightenDragStartRef.current.y,
@@ -1415,7 +1418,12 @@ export default function Editor({
         return;
       }
 
-      activePointers.current.delete(e.pointerId);
+      if (!activePointers.current.delete(e.pointerId)) {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
 
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1442,16 +1450,19 @@ export default function Editor({
 
         let vx = 0,
           vy = 0;
-        const history = panVelocityHistory.current;
-        if (history.length > 1) {
-          const first = history[0];
-          const last = history[history.length - 1];
-          const dt = last.t - first.t;
-          if (dt > 0 && performance.now() - last.t < 50) {
-            vx = (last.x - first.x) / dt;
-            vy = (last.y - first.y) / dt;
+        if (!isCancelled) {
+          const history = panVelocityHistory.current;
+          if (history.length > 1) {
+            const first = history[0];
+            const last = history[history.length - 1];
+            const dt = last.t - first.t;
+            if (dt > 0 && performance.now() - last.t < 50) {
+              vx = (last.x - first.x) / dt;
+              vy = (last.y - first.y) / dt;
+            }
           }
         }
+        panVelocityHistory.current = [];
 
         const { positionX, positionY, scale } = transformStateRef.current;
         const bounds = getTransformBounds(scale);
@@ -1463,7 +1474,7 @@ export default function Editor({
         }
       }
     },
-    [getTransformBounds, startPhysicsLoop, handleStraighten, isPanningDisabled, canTouchPanDuringBrush],
+    [getTransformBounds, startPhysicsLoop, handleStraighten, isPanningDisabled, canTouchPanDuringBrush, setEditor],
   );
 
   const handleContainerPointerEnter = useCallback(
@@ -2911,6 +2922,7 @@ export default function Editor({
             onPointerMove={forwardFromOriginalPane(handlePointerMove)}
             onPointerUp={forwardFromOriginalPane(handlePointerUp)}
             onPointerCancel={forwardFromOriginalPane(handlePointerUp)}
+            onLostPointerCapture={forwardFromOriginalPane(handlePointerUp)}
             onPointerLeave={handleContainerPointerLeave}
             onClick={forwardFromOriginalPane(handleClick)}
           >
@@ -2928,6 +2940,7 @@ export default function Editor({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onLostPointerCapture={handlePointerUp}
           onPointerLeave={handleContainerPointerLeave}
           onClick={handleClick}
         >

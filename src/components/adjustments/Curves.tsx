@@ -1021,10 +1021,10 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
 
   const handlePenPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
     if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    penPointerIdRef.current = null;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    penPointerIdRef.current = null;
     setDraggingPointIndex(null);
     setDraggingSplitKey(null);
     draggingIndexRef.current = null;
@@ -1107,6 +1107,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
           onPointerDown={handleContainerPointerDown}
           onPointerUp={handlePenPointerEnd}
           onPointerCancel={handlePenPointerEnd}
+          onLostPointerCapture={handlePenPointerEnd}
           onMouseDown={handleContainerStart}
           onTouchStart={handleContainerStart}
           onTouchMove={handleContainerTouchMove}
@@ -1250,6 +1251,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
                           }}
                           onPointerUp={handlePenPointerEnd}
                           onPointerCancel={handlePenPointerEnd}
+                          onLostPointerCapture={handlePenPointerEnd}
                           onMouseDown={(e) => {
                             if (penPointerIdRef.current !== null) return;
                             e.preventDefault();

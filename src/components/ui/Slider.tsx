@@ -578,10 +578,10 @@ const Slider = ({
 
   const handleRangePointerEnd = (e: React.PointerEvent<HTMLInputElement>) => {
     if (penPointerIdRef.current === null || e.pointerId !== penPointerIdRef.current) return;
+    penPointerIdRef.current = null;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    penPointerIdRef.current = null;
     pendingTouchRef.current = null;
     suppressTouchChangeRef.current = false;
     lastUpTime.current = Date.now();
@@ -889,6 +889,7 @@ const Slider = ({
           onPointerDown={handleRangePointerDown}
           onPointerUp={handleRangePointerEnd}
           onPointerCancel={handleRangePointerEnd}
+          onLostPointerCapture={handleRangePointerEnd}
           onMouseDown={handleMouseDown}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
