@@ -2787,6 +2787,28 @@
         "title": "Default Adjustments",
         "presetTooltip": "Applied to unedited photos and used by Reset Adjustments. Masks, crops and transforms are skipped because they only fit the photo they were made on."
       },
+      "diagnostics": {
+        "adapter": "GPU Adapter",
+        "backend": "Backend",
+        "copyLogs": "Copy Logs",
+        "deviceLost": "Device Lost / Recreations",
+        "heading": "GPU Diagnostics & Logs",
+        "headingDesc": "Inspect the active GPU backend, RAW decoding mode, preview frame timings, and recent runtime logs.",
+        "hideLogs": "Hide Logs",
+        "lastError": "Last GPU Error",
+        "lastPreview": "Last Preview Frame",
+        "logsCopied": "Recent logs copied to clipboard",
+        "logsCopyFailed": "Could not copy logs to clipboard",
+        "logsEmpty": "No recent log entries.",
+        "modeFull": "Full",
+        "modeInteractive": "Interactive",
+        "noPreviewYet": "No preview rendered yet",
+        "notInitialized": "Not initialized yet",
+        "previewStats": "GPU {{gpu}} ms · Readback/Encode {{readback}} ms · Total {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW Decoding",
+        "refresh": "Refresh",
+        "viewLogs": "View Recent Logs"
+      },
       "display": {
         "title": "Display"
       },

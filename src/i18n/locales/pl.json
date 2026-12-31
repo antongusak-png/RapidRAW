@@ -2979,6 +2979,28 @@
         "title": "Domyślne ustawienia",
         "presetTooltip": "Stosowany do nieedytowanych zdjęć i przez „Resetuj ustawienia”. Maski, kadrowanie i transformacje są pomijane, bo pasują tylko do zdjęcia, na którym je utworzono."
       },
+      "diagnostics": {
+        "adapter": "Adapter GPU",
+        "backend": "Backend",
+        "copyLogs": "Kopiuj logi",
+        "deviceLost": "Utrata urządzenia / Odtworzenia",
+        "heading": "Diagnostyka GPU i logi",
+        "headingDesc": "Sprawdź aktywny backend GPU, tryb dekodowania RAW, czasy klatek podglądu oraz ostatnie logi.",
+        "hideLogs": "Ukryj logi",
+        "lastError": "Ostatni błąd GPU",
+        "lastPreview": "Ostatnia klatka podglądu",
+        "logsCopied": "Skopiowano ostatnie logi do schowka",
+        "logsCopyFailed": "Nie udało się skopiować logów do schowka",
+        "logsEmpty": "Brak ostatnich wpisów w logach.",
+        "modeFull": "Pełny",
+        "modeInteractive": "Interaktywny",
+        "noPreviewYet": "Nie wyrenderowano jeszcze podglądu",
+        "notInitialized": "Jeszcze nie zainicjowano",
+        "previewStats": "GPU {{gpu}} ms · Odczyt/Kodowanie {{readback}} ms · Razem {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Dekodowanie RAW",
+        "refresh": "Odśwież",
+        "viewLogs": "Pokaż ostatnie logi"
+      },
       "display": {
         "title": "Wyświetlacz"
       },

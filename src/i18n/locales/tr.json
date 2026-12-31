@@ -2787,6 +2787,28 @@
         "title": "Varsayılan Ayarlar",
         "presetTooltip": "Düzenlenmemiş fotoğraflara uygulanır ve Ayarları Sıfırla tarafından kullanılır. Maskeler, kırpmalar ve dönüştürmeler yalnızca yapıldıkları fotoğrafa uyduğu için atlanır."
       },
+      "diagnostics": {
+        "adapter": "GPU Bağdaştırıcısı",
+        "backend": "Arka Uç",
+        "copyLogs": "Günlükleri Kopyala",
+        "deviceLost": "Aygıt Kaybı / Yeniden Oluşturma",
+        "heading": "GPU Tanılama ve Günlükler",
+        "headingDesc": "Etkin GPU arka ucunu, RAW çözme modunu, önizleme kare sürelerini ve son çalışma günlüklerini inceleyin.",
+        "hideLogs": "Günlükleri Gizle",
+        "lastError": "Son GPU Hatası",
+        "lastPreview": "Son Önizleme Karesi",
+        "logsCopied": "Son günlükler panoya kopyalandı",
+        "logsCopyFailed": "Günlükler panoya kopyalanamadı",
+        "logsEmpty": "Son günlük kaydı yok.",
+        "modeFull": "Tam",
+        "modeInteractive": "Etkileşimli",
+        "noPreviewYet": "Henüz önizleme oluşturulmadı",
+        "notInitialized": "Henüz başlatılmadı",
+        "previewStats": "GPU {{gpu}} ms · Okuma/Kodlama {{readback}} ms · Toplam {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW Çözme",
+        "refresh": "Yenile",
+        "viewLogs": "Son Günlükleri Göster"
+      },
       "display": {
         "title": "Ekran"
       },

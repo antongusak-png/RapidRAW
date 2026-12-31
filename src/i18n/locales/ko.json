@@ -2764,6 +2764,28 @@
         "title": "기본 조정값",
         "presetTooltip": "편집하지 않은 사진에 적용되며 '조정값 초기화'에도 사용됩니다. 마스크, 자르기, 변형은 만든 사진에만 맞기 때문에 제외됩니다."
       },
+      "diagnostics": {
+        "adapter": "GPU 어댑터",
+        "backend": "백엔드",
+        "copyLogs": "로그 복사",
+        "deviceLost": "장치 손실 / 재생성",
+        "heading": "GPU 진단 및 로그",
+        "headingDesc": "활성 GPU 백엔드, RAW 디코딩 모드, 미리보기 프레임 시간 및 최근 런타임 로그를 확인합니다.",
+        "hideLogs": "로그 숨기기",
+        "lastError": "마지막 GPU 오류",
+        "lastPreview": "마지막 미리보기 프레임",
+        "logsCopied": "최근 로그를 클립보드에 복사했습니다",
+        "logsCopyFailed": "로그를 클립보드에 복사할 수 없습니다",
+        "logsEmpty": "최근 로그 항목이 없습니다.",
+        "modeFull": "전체",
+        "modeInteractive": "상호작용",
+        "noPreviewYet": "아직 렌더링된 미리보기가 없습니다",
+        "notInitialized": "아직 초기화되지 않음",
+        "previewStats": "GPU {{gpu}} ms · 리드백/인코딩 {{readback}} ms · 합계 {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW 디코딩",
+        "refresh": "새로고침",
+        "viewLogs": "최근 로그 보기"
+      },
       "display": {
         "title": "디스플레이"
       },

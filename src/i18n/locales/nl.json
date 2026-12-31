@@ -2787,6 +2787,28 @@
         "title": "Standaardaanpassingen",
         "presetTooltip": "Toegepast op onbewerkte foto's en gebruikt door Aanpassingen herstellen. Maskers, uitsneden en transformaties worden overgeslagen, omdat ze alleen passen bij de foto waarop ze zijn gemaakt."
       },
+      "diagnostics": {
+        "adapter": "GPU-adapter",
+        "backend": "Backend",
+        "copyLogs": "Logboeken kopiëren",
+        "deviceLost": "Apparaatverlies / Herinitialisaties",
+        "heading": "GPU-diagnose & logboeken",
+        "headingDesc": "Bekijk de actieve GPU-backend, RAW-decodeermodus, voorvertoningstijden en recente logboeken.",
+        "hideLogs": "Logboeken verbergen",
+        "lastError": "Laatste GPU-fout",
+        "lastPreview": "Laatste voorvertoningsframe",
+        "logsCopied": "Recente logboeken gekopieerd naar klembord",
+        "logsCopyFailed": "Kan logboeken niet kopiëren",
+        "logsEmpty": "Geen recente logboekregels.",
+        "modeFull": "Volledig",
+        "modeInteractive": "Interactief",
+        "noPreviewYet": "Nog geen voorvertoning gerenderd",
+        "notInitialized": "Nog niet geïnitialiseerd",
+        "previewStats": "GPU {{gpu}} ms · Uitlezen/Coderen {{readback}} ms · Totaal {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW-decodering",
+        "refresh": "Vernieuwen",
+        "viewLogs": "Recente logboeken bekijken"
+      },
       "display": {
         "title": "Weergave"
       },

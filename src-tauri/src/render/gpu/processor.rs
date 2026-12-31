@@ -55,18 +55,33 @@ pub struct RenderRequest<'a> {
     pub motion_blur: crate::effects::motion_blur::MotionBlurs,
 }
 
-fn read_texture_data_roi(
+thread_local! {
+    static LAST_READBACK_NS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn reset_readback_time() {
+    LAST_READBACK_NS.with(|cell| cell.set(0));
+}
+
+pub(crate) fn take_readback_time() -> std::time::Duration {
+    LAST_READBACK_NS.with(|cell| std::time::Duration::from_nanos(cell.replace(0)))
+}
+
+fn read_texture_data_roi_pooled(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
+    pool: &ReadbackPool,
     texture: &wgpu::Texture,
     origin: wgpu::Origin3d,
     size: wgpu::Extent3d,
     bytes_per_pixel: u32,
 ) -> Result<Vec<u8>, String> {
+    let start = std::time::Instant::now();
     let unpadded_bytes_per_row = (bytes_per_pixel * size.width) as usize;
-    read_texture_rows(
+    let result = read_texture_rows_with_pool(
         device,
         queue,
+        Some(pool),
         texture,
         origin,
         size,
@@ -83,7 +98,11 @@ fn read_texture_data_roi(
                 unpadded_data
             }
         },
-    )
+    );
+    LAST_READBACK_NS.with(|cell| {
+        cell.set(cell.get().saturating_add(start.elapsed().as_nanos() as u64));
+    });
+    result
 }
 
 pub(crate) fn poll_mapped_buffer(
@@ -99,7 +118,7 @@ pub(crate) fn poll_mapped_buffer(
     {
         let start = std::time::Instant::now();
         let mut polls = 0u32;
-        let mut sleep_us = 250u64;
+        let mut sleep_us = 100u64;
         loop {
             if let Err(e) = device.poll(wgpu::PollType::Poll) {
                 return Err(format!("{} poll failed: {}", context_label, e));
@@ -123,14 +142,14 @@ pub(crate) fn poll_mapped_buffer(
                             elapsed.as_secs_f32()
                         ));
                     }
-                    if polls < 3 {
+                    if polls < 4 {
                         std::thread::yield_now();
                     } else {
                         let remaining = timeout.saturating_sub(elapsed);
                         std::thread::sleep(
                             std::time::Duration::from_micros(sleep_us).min(remaining),
                         );
-                        sleep_us = (sleep_us * 2).min(8_000);
+                        sleep_us = (sleep_us * 2).min(6_000);
                     }
                     polls = polls.saturating_add(1);
                 }
@@ -187,16 +206,48 @@ pub(crate) fn read_texture_rows<T>(
     bytes_per_pixel: u32,
     consume: impl FnOnce(&[u8], usize) -> T,
 ) -> Result<T, String> {
+    read_texture_rows_with_pool(
+        device,
+        queue,
+        None,
+        texture,
+        origin,
+        size,
+        bytes_per_pixel,
+        consume,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_texture_rows_with_pool<T>(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pool: Option<&ReadbackPool>,
+    texture: &wgpu::Texture,
+    origin: wgpu::Origin3d,
+    size: wgpu::Extent3d,
+    bytes_per_pixel: u32,
+    consume: impl FnOnce(&[u8], usize) -> T,
+) -> Result<T, String> {
     let unpadded_bytes_per_row = bytes_per_pixel * size.width;
     let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let padded_bytes_per_row = (unpadded_bytes_per_row + align - 1) & !(align - 1);
     let output_buffer_size = (padded_bytes_per_row * size.height) as u64;
 
-    let output_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("Readback Buffer"),
-        size: output_buffer_size,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
+    let pooled = pool.and_then(|pool| {
+        let mut guard = pool.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .iter()
+            .position(|buffer| buffer.size() == output_buffer_size)
+            .map(|index| guard.swap_remove(index))
+    });
+    let output_buffer = pooled.unwrap_or_else(|| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Readback Buffer"),
+            size: output_buffer_size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        })
     });
 
     let mut encoder =
@@ -233,7 +284,7 @@ pub(crate) fn read_texture_rows<T>(
         "GPU texture readback",
     )?;
 
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_, String> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_, String> {
         let mapped = buffer_slice
             .get_mapped_range()
             .map_err(|e| format!("Failed mapping readback buffer: {}", e))?;
@@ -243,7 +294,15 @@ pub(crate) fn read_texture_rows<T>(
         Ok(data)
     }))
     .map_err(|_| "GPU device was lost while reading back the image".to_string())?
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string());
+
+    if result.is_ok()
+        && let Some(pool) = pool
+    {
+        recycle_readback_buffer(pool, output_buffer);
+    }
+
+    result
 }
 
 #[repr(C)]
@@ -2140,9 +2199,10 @@ impl GpuProcessor {
                 queue.submit(Some(main_encoder.finish()));
 
                 if !output_to_display {
-                    let processed_tile_data = read_texture_data_roi(
+                    let processed_tile_data = read_texture_data_roi_pooled(
                         device,
                         queue,
+                        &self.readback_pool,
                         output_tile_texture,
                         wgpu::Origin3d {
                             x: crop_x_start,

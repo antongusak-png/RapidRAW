@@ -2883,6 +2883,28 @@
         "title": "Regolazioni predefinite",
         "presetTooltip": "Applicato alle foto non modificate e usato da «Ripristina regolazioni». Maschere, ritagli e trasformazioni vengono ignorati, perché si adattano solo alla foto su cui sono stati creati."
       },
+      "diagnostics": {
+        "adapter": "Adattatore GPU",
+        "backend": "Backend",
+        "copyLogs": "Copia log",
+        "deviceLost": "Perdite dispositivo / Ricreazioni",
+        "heading": "Diagnostica GPU e log",
+        "headingDesc": "Controlla il backend GPU attivo, la modalità di decodifica RAW, i tempi di anteprima e i log recenti.",
+        "hideLogs": "Nascondi log",
+        "lastError": "Ultimo errore GPU",
+        "lastPreview": "Ultimo fotogramma di anteprima",
+        "logsCopied": "Log recenti copiati negli appunti",
+        "logsCopyFailed": "Impossibile copiare i log negli appunti",
+        "logsEmpty": "Nessuna voce di log recente.",
+        "modeFull": "Completo",
+        "modeInteractive": "Interattivo",
+        "noPreviewYet": "Nessuna anteprima ancora renderizzata",
+        "notInitialized": "Non ancora inizializzato",
+        "previewStats": "GPU {{gpu}} ms · Lettura/Codifica {{readback}} ms · Totale {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Decodifica RAW",
+        "refresh": "Aggiorna",
+        "viewLogs": "Mostra log recenti"
+      },
       "display": {
         "title": "Display"
       },

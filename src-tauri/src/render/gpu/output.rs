@@ -76,9 +76,11 @@ fn checked(
 ) -> Result<DynamicImage, String> {
     match capture_errors(&context.device, render) {
         (_, Some(error)) => {
-            log::error!("Discarding a GPU render that failed: {}", error);
+            let msg = error.to_string();
+            log::error!("Discarding a GPU render that failed: {}", msg);
+            crate::render::gpu::context::record_gpu_error("GPU render", &msg);
             reset_render_state(state);
-            Err(error.to_string())
+            Err(msg)
         }
         (result, None) => result,
     }
@@ -211,6 +213,9 @@ fn process_and_get_dynamic_image_inner(
         let old_processor = processor_lock.take();
         drop(old_processor);
 
+        #[cfg(target_os = "android")]
+        let _ = context.device.poll(wgpu::PollType::Poll);
+        #[cfg(not(target_os = "android"))]
         let _ = context.device.poll(wgpu::PollType::Wait {
             submission_index: None,
             timeout: Some(std::time::Duration::from_millis(500)),

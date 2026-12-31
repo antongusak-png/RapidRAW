@@ -111,13 +111,15 @@ fn process_preview_job(
         "performance" => (if has_roi { 1.4_f32 } else { 1.2_f32 }, 75_u8),
         _ => (1.0_f32, 85_u8),
     };
+    #[cfg(target_os = "android")]
+    let interactive_quality = interactive_quality.min(72);
     let interactive_divisor = match target {
         PreviewTarget::Editor => interactive_divisor,
         PreviewTarget::Viewer => 1.0,
     };
     #[cfg(target_os = "android")]
-    let interactive_divisor = if target == PreviewTarget::Editor && preview_dim > 1440 {
-        interactive_divisor.max(preview_dim as f32 / 1440.0)
+    let interactive_divisor = if target == PreviewTarget::Editor && preview_dim > 1024 {
+        interactive_divisor.max(preview_dim as f32 / 1024.0)
     } else {
         interactive_divisor
     };
@@ -293,6 +295,8 @@ fn process_preview_job(
     let cutout = (use_wgpu_renderer && layer == DisplayLayer::Edited)
         .then(|| editor_render.cutout(&context, &adjustments_clone))
         .flatten();
+    crate::render::gpu::processor::reset_readback_time();
+    let gpu_process_start = std::time::Instant::now();
     let final_processed_image_result =
         crate::render::gpu::output::process_and_get_dynamic_image_with_analytics(
             &context,
@@ -310,6 +314,12 @@ fn process_preview_job(
             }),
             analytics_config,
         );
+    let gpu_process_elapsed = gpu_process_start.elapsed();
+    let readback_elapsed = crate::render::gpu::processor::take_readback_time();
+    let gpu_render_ms = gpu_process_elapsed
+        .saturating_sub(readback_elapsed)
+        .as_secs_f32()
+        * 1000.0;
 
     let deliver_to_viewer = |jpeg_bytes: Option<&[u8]>| {
         if to_viewer {
@@ -323,101 +333,127 @@ fn process_preview_job(
         target == PreviewTarget::Viewer
     };
 
-    if let Ok(final_processed_image) = final_processed_image_result {
-        if use_wgpu_renderer {
-            if deliver_to_viewer(None) {
-                return Ok(Vec::new());
-            }
-            if layer == DisplayLayer::Original {
-                return Ok(b"WGPU_RENDER".to_vec());
-            }
-            if state
-                .wgpu_presented_generation
-                .swap(image_generation, Ordering::SeqCst)
-                != image_generation
-            {
-                let _ = context.device.poll(wgpu::PollType::Wait {
-                    submission_index: None,
-                    timeout: Some(std::time::Duration::from_millis(500)),
-                });
-            }
-            let _ = app_handle.emit(
-                "wgpu-frame-ready",
-                serde_json::json!({ "path": loaded_image.path }),
+    let final_processed_image = match final_processed_image_result {
+        Ok(image) => image,
+        Err(err) => {
+            log::error!(
+                "[process_preview_job] processing failed after {:.2?}: {}",
+                fn_start.elapsed(),
+                err
             );
+            crate::render::gpu::context::record_gpu_error("Preview render", &err);
+            return Err(err);
+        }
+    };
+
+    if use_wgpu_renderer {
+        if target == PreviewTarget::Editor {
+            crate::render::gpu::context::record_preview_timing(
+                gpu_render_ms,
+                0.0,
+                fn_start.elapsed().as_secs_f32() * 1000.0,
+                preview_width,
+                preview_height,
+                is_interactive,
+            );
+        }
+        if deliver_to_viewer(None) {
+            return Ok(Vec::new());
+        }
+        if layer == DisplayLayer::Original {
             return Ok(b"WGPU_RENDER".to_vec());
         }
-
-        let final_processed_image = Arc::new(final_processed_image);
-        let final_rgba_image = match &*final_processed_image {
-            DynamicImage::ImageRgba8(img) => img,
-            _ => return Err("Expected Rgba8 image from GPU for encoding".to_string()),
-        };
-
-        let raw_bytes: &[u8] = final_rgba_image.as_raw();
-        let rgba8_pixels: &[RGBA8] = raw_bytes.as_rgba();
-
-        let img_ref = ImgRef::new(
-            rgba8_pixels,
-            final_rgba_image.width() as usize,
-            final_rgba_image.height() as usize,
-        );
-
-        let step_start = std::time::Instant::now();
-
-        let encode_result = crate::render::preview_jpeg::encode_rgba(img_ref, jpeg_quality, true);
-
-        match encode_result {
-            Ok(jpeg_bytes) => {
-                if deliver_to_viewer(Some(&jpeg_bytes)) {
-                    return Ok(Vec::new());
-                }
-                if is_interactive {
-                    let (roi_w, roi_h) = final_rgba_image.dimensions();
-                    let (rx, ry) = if let Some(r) = pixel_roi {
-                        (r.x, r.y)
-                    } else {
-                        (0, 0)
-                    };
-
-                    let mut response = Vec::with_capacity(24 + jpeg_bytes.len());
-                    response.extend_from_slice(&rx.to_le_bytes());
-                    response.extend_from_slice(&ry.to_le_bytes());
-                    response.extend_from_slice(&roi_w.to_le_bytes());
-                    response.extend_from_slice(&roi_h.to_le_bytes());
-                    response.extend_from_slice(&preview_width.to_le_bytes());
-                    response.extend_from_slice(&preview_height.to_le_bytes());
-                    response.extend_from_slice(&jpeg_bytes);
-
-                    log::info!(
-                        "[process_preview_job] interactive ROI {}x{} encode in {:.2?}, total {:.2?}",
-                        roi_w,
-                        roi_h,
-                        step_start.elapsed(),
-                        fn_start.elapsed()
-                    );
-                    Ok(response)
-                } else {
-                    let (width, height) = final_rgba_image.dimensions();
-                    log::info!(
-                        "[process_preview_job] full {}x{} q={} encode in {:.2?}, total {:.2?}",
-                        width,
-                        height,
-                        jpeg_quality,
-                        step_start.elapsed(),
-                        fn_start.elapsed()
-                    );
-                    Ok(jpeg_bytes)
-                }
-            }
-            Err(e) => Err(format!("Failed to encode preview: {}", e)),
+        if state
+            .wgpu_presented_generation
+            .swap(image_generation, Ordering::SeqCst)
+            != image_generation
+        {
+            let _ = context.device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_millis(500)),
+            });
         }
-    } else {
-        log::error!(
-            "[process_preview_job] processing failed after {:.2?}",
-            fn_start.elapsed()
+        let _ = app_handle.emit(
+            "wgpu-frame-ready",
+            serde_json::json!({ "path": loaded_image.path }),
         );
-        Err("Processing failed".to_string())
+        return Ok(b"WGPU_RENDER".to_vec());
+    }
+
+    let final_processed_image = Arc::new(final_processed_image);
+    let final_rgba_image = match &*final_processed_image {
+        DynamicImage::ImageRgba8(img) => img,
+        _ => return Err("Expected Rgba8 image from GPU for encoding".to_string()),
+    };
+
+    let raw_bytes: &[u8] = final_rgba_image.as_raw();
+    let rgba8_pixels: &[RGBA8] = raw_bytes.as_rgba();
+
+    let img_ref = ImgRef::new(
+        rgba8_pixels,
+        final_rgba_image.width() as usize,
+        final_rgba_image.height() as usize,
+    );
+
+    let step_start = std::time::Instant::now();
+
+    let encode_result = crate::render::preview_jpeg::encode_rgba(img_ref, jpeg_quality, true);
+    let encode_elapsed = step_start.elapsed();
+    let readback_encode_ms = (readback_elapsed + encode_elapsed).as_secs_f32() * 1000.0;
+
+    match encode_result {
+        Ok(jpeg_bytes) => {
+            if deliver_to_viewer(Some(&jpeg_bytes)) {
+                return Ok(Vec::new());
+            }
+            let (out_w, out_h) = final_rgba_image.dimensions();
+            if target == PreviewTarget::Editor {
+                crate::render::gpu::context::record_preview_timing(
+                    gpu_render_ms,
+                    readback_encode_ms,
+                    fn_start.elapsed().as_secs_f32() * 1000.0,
+                    out_w,
+                    out_h,
+                    is_interactive,
+                );
+            }
+            if is_interactive {
+                let (rx, ry) = if let Some(r) = pixel_roi {
+                    (r.x, r.y)
+                } else {
+                    (0, 0)
+                };
+
+                let mut response = Vec::with_capacity(24 + jpeg_bytes.len());
+                response.extend_from_slice(&rx.to_le_bytes());
+                response.extend_from_slice(&ry.to_le_bytes());
+                response.extend_from_slice(&out_w.to_le_bytes());
+                response.extend_from_slice(&out_h.to_le_bytes());
+                response.extend_from_slice(&preview_width.to_le_bytes());
+                response.extend_from_slice(&preview_height.to_le_bytes());
+                response.extend_from_slice(&jpeg_bytes);
+
+                log::info!(
+                    "[process_preview_job] interactive ROI {}x{} encode in {:.2?}, total {:.2?}",
+                    out_w,
+                    out_h,
+                    encode_elapsed,
+                    fn_start.elapsed()
+                );
+                Ok(response)
+            } else {
+                log::info!(
+                    "[process_preview_job] full {}x{} q={} encode in {:.2?}, total {:.2?}",
+                    out_w,
+                    out_h,
+                    jpeg_quality,
+                    encode_elapsed,
+                    fn_start.elapsed()
+                );
+                Ok(jpeg_bytes)
+            }
+        }
+        Err(e) => Err(format!("Failed to encode preview: {}", e)),
     }
 }
 

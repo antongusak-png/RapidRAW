@@ -188,7 +188,10 @@ fn linear_at(p: vec2<i32>) -> vec4<f32> {
 }
 
 fn hist_key(v: f32) -> u32 {
-    return u32(clamp(floor(log2(max(v, 1e-30)) * 16.0) + 768.0, 0.0, 1023.0));
+    if (!(v > 0.0) || v > 1e30) {
+        return select(0u, 1023u, v > 1e30);
+    }
+    return min(u32(clamp(floor(log2(max(v, 1e-30)) * 16.0) + 768.0, 0.0, 1023.0)), 1023u);
 }
 
 fn amount_at(p: vec2<i32>) -> f32 {
@@ -711,13 +714,13 @@ fn dn_floor(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) g: 
     workgroupBarrier();
     if (!live || r != 0) { return; }
     let m = fin[t] / 8.0;
-    if (m <= 0.0) { return; }
+    if (!(m > 0.0) || m > 1e30) { return; }
     let pos = 5.0 * (log2(m) * 0.30103 + 4.0);
-    if (pos < 0.0 || pos >= f32(FLOOR_BINS)) { return; }
-    let bin = u32(pos);
+    if (!(pos >= 0.0 && pos < f32(FLOOR_BINS))) { return; }
+    let bin = min(u32(pos), FLOOR_BINS - 1u);
     let noise = source_noise(linear_at(vec2<i32>(bx, i32(g.y)) * 8 + 4).a);
     atomicAdd(&scratch[bin * HIST + hist_key(block_energy(t) / noise)], 1u);
-    let sub = min(u32((pos - f32(bin)) * f32(FLOOR_SUBS)), FLOOR_SUBS - 1u);
+    let sub = min(u32(max(pos - f32(bin), 0.0) * f32(FLOOR_SUBS)), FLOOR_SUBS - 1u);
     atomicAdd(&scratch[FLOOR_BINS * HIST + bin * FLOOR_SUBS + sub], 1u);
 }
 

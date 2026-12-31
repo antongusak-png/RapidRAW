@@ -2979,6 +2979,28 @@
         "title": "Výchozí úpravy",
         "presetTooltip": "Použije se na neupravené fotografie a při resetování úprav. Masky, ořezy a transformace se vynechají, protože sedí jen na fotografii, na které vznikly."
       },
+      "diagnostics": {
+        "adapter": "GPU adaptér",
+        "backend": "Backend",
+        "copyLogs": "Kopírovat protokoly",
+        "deviceLost": "Ztráta zařízení / Obnovení",
+        "heading": "Diagnostika GPU a protokoly",
+        "headingDesc": "Zkontrolujte aktivní GPU backend, režim dekódování RAW, časy snímků náhledu a poslední protokoly.",
+        "hideLogs": "Skrýt protokoly",
+        "lastError": "Poslední chyba GPU",
+        "lastPreview": "Poslední snímek náhledu",
+        "logsCopied": "Poslední protokoly zkopírovány do schránky",
+        "logsCopyFailed": "Nepodařilo se zkopírovat protokoly",
+        "logsEmpty": "Žádné nedávné záznamy protokolu.",
+        "modeFull": "Plný",
+        "modeInteractive": "Interaktivní",
+        "noPreviewYet": "Náhled zatím nebyl vykreslen",
+        "notInitialized": "Zatím neinicializováno",
+        "previewStats": "GPU {{gpu}} ms · Čtení/Kódování {{readback}} ms · Celkem {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Dekódování RAW",
+        "refresh": "Obnovit",
+        "viewLogs": "Zobrazit poslední protokoly"
+      },
       "display": {
         "title": "Displej"
       },

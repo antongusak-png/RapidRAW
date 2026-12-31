@@ -1,7 +1,21 @@
+use std::collections::VecDeque;
 use std::fs;
 use std::io::Write;
 use std::panic;
+use std::sync::Mutex;
 use tauri::Manager;
+
+const RECENT_LOG_CAPACITY: usize = 400;
+
+static RECENT_LOGS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+fn record_recent_log(line: String) {
+    let mut logs = RECENT_LOGS.lock().unwrap_or_else(|e| e.into_inner());
+    if logs.len() >= RECENT_LOG_CAPACITY {
+        logs.pop_front();
+    }
+    logs.push_back(line);
+}
 
 pub fn setup_logging(app_handle: &tauri::AppHandle) {
     let log_dir = match app_handle.path().app_log_dir() {
@@ -43,7 +57,9 @@ pub fn setup_logging(app_handle: &tauri::AppHandle) {
                 && metadata.level() <= level
         })
         .chain(fern::Output::call(|record| {
-            let _ = writeln!(std::io::stderr(), "{}", record.args());
+            let line = format!("{}", record.args());
+            let _ = writeln!(std::io::stderr(), "{}", line);
+            record_recent_log(line);
         }));
 
     if let Some(file) = log_file {
@@ -88,6 +104,14 @@ pub fn get_log_file_path(app_handle: tauri::AppHandle) -> Result<String, String>
     let log_dir = app_handle.path().app_log_dir().map_err(|e| e.to_string())?;
     let log_file_path = log_dir.join("app.log");
     Ok(log_file_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn get_recent_logs(max_lines: Option<usize>) -> Vec<String> {
+    let limit = max_lines.unwrap_or(200).clamp(1, RECENT_LOG_CAPACITY);
+    let logs = RECENT_LOGS.lock().unwrap_or_else(|e| e.into_inner());
+    let start = logs.len().saturating_sub(limit);
+    logs.iter().skip(start).cloned().collect()
 }
 
 #[tauri::command]

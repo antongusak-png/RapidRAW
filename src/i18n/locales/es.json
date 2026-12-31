@@ -2883,6 +2883,28 @@
         "title": "Ajustes predeterminados",
         "presetTooltip": "Se aplica a las fotos sin editar y lo usa «Restablecer ajustes». Se omiten máscaras, recortes y transformaciones, porque solo encajan con la foto en la que se crearon."
       },
+      "diagnostics": {
+        "adapter": "Adaptador GPU",
+        "backend": "Backend",
+        "copyLogs": "Copiar registros",
+        "deviceLost": "Pérdidas de dispositivo / Recreaciones",
+        "heading": "Diagnóstico de GPU y registros",
+        "headingDesc": "Inspecciona el backend GPU activo, el modo de decodificación RAW, los tiempos de vista previa y los registros recientes.",
+        "hideLogs": "Ocultar registros",
+        "lastError": "Último error de GPU",
+        "lastPreview": "Último fotograma de vista previa",
+        "logsCopied": "Registros recientes copiados al portapapeles",
+        "logsCopyFailed": "No se pudieron copiar los registros",
+        "logsEmpty": "No hay entradas de registro recientes.",
+        "modeFull": "Completo",
+        "modeInteractive": "Interactivo",
+        "noPreviewYet": "Aún no se ha renderizado ninguna vista previa",
+        "notInitialized": "Aún no inicializado",
+        "previewStats": "GPU {{gpu}} ms · Lectura/Codificación {{readback}} ms · Total {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Decodificación RAW",
+        "refresh": "Actualizar",
+        "viewLogs": "Ver registros recientes"
+      },
       "display": {
         "title": "Pantalla"
       },

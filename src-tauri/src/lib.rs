@@ -126,7 +126,7 @@ pub fn run() {
     #[cfg(target_os = "android")]
     {
         let android_threads = std::thread::available_parallelism()
-            .map(|n| n.get().saturating_sub(2).clamp(2, 4))
+            .map(|n| n.get().saturating_sub(2).clamp(2, 6))
             .unwrap_or(4);
         let _ = rayon::ThreadPoolBuilder::new()
             .num_threads(android_threads)
@@ -664,6 +664,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             render::gpu::fallback::get_gpu_fallbacks,
             render::gpu::fallback::reset_gpu_fallback,
+            render::gpu::context::get_gpu_diagnostics,
             render::commands::apply_adjustments,
             render::commands::subscribe_analytics,
             render::commands::generate_preview_for_path,
@@ -671,6 +672,7 @@ pub fn run() {
             render::commands::warp_grid,
             render::commands::generate_uncropped_preview,
             app::logging::get_log_file_path,
+            app::logging::get_recent_logs,
             app::logging::frontend_log,
             merge::save_collage,
             merge::start_merge,

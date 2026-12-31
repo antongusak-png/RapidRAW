@@ -2764,6 +2764,28 @@
         "title": "預設調整",
         "presetTooltip": "套用於未編輯的照片，並供「重置調整」使用。遮色片、裁切與變形只適合建立它們的照片，因此會被略過。"
       },
+      "diagnostics": {
+        "adapter": "GPU 介面卡",
+        "backend": "後端",
+        "copyLogs": "複製日誌",
+        "deviceLost": "裝置遺失 / 重建次數",
+        "heading": "GPU 診斷與日誌",
+        "headingDesc": "檢視目前 GPU 後端、RAW 解碼模式、預覽影格耗時以及最近的執行日誌。",
+        "hideLogs": "隱藏日誌",
+        "lastError": "最近 GPU 錯誤",
+        "lastPreview": "最近預覽影格",
+        "logsCopied": "已將最近日誌複製到剪貼簿",
+        "logsCopyFailed": "無法將日誌複製到剪貼簿",
+        "logsEmpty": "沒有最近的日誌項目。",
+        "modeFull": "完整",
+        "modeInteractive": "互動",
+        "noPreviewYet": "尚未算繪預覽",
+        "notInitialized": "尚未初始化",
+        "previewStats": "GPU {{gpu}} ms · 回讀/編碼 {{readback}} ms · 總計 {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW 解碼",
+        "refresh": "重新整理",
+        "viewLogs": "檢視最近日誌"
+      },
       "display": {
         "title": "顯示"
       },

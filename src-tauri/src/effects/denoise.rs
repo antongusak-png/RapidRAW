@@ -238,10 +238,13 @@ fn histogram(
     let scratch = context.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Denoise Histogram"),
         size: bytes,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        usage: wgpu::BufferUsages::STORAGE
+            | wgpu::BufferUsages::COPY_SRC
+            | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
     compute::encode(context, |enc| {
+        enc.encoder.clear_buffer(&scratch, 0, None);
         build(enc, &scratch);
         enc.encoder
             .copy_buffer_to_buffer(&scratch, 0, &readback, 0, bytes);

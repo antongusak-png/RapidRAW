@@ -112,6 +112,7 @@ pub fn reset() {
     memory.suspected = None;
     memory.session = None;
     store_record::<Record>(RECORD_FILE, None);
+    crate::render::gpu::context::clear_raw_decode_status();
 }
 
 impl Memory {
@@ -213,17 +214,30 @@ pub(crate) fn on_gpu<T>(load: Load, run: impl FnOnce(&DecodeGpu) -> Result<T>) -
 
     let mode = raw_decoding();
     let skipped = |memory: &Memory| mode != "gpu" && memory.skips(load.pixels);
-    if mode == "cpu" || skipped(&memory()) {
+    if mode == "cpu" {
+        crate::render::gpu::context::record_raw_decode_status("CPU", Some("Configured to CPU"));
+        return None;
+    }
+    if skipped(&memory()) {
+        crate::render::gpu::context::record_raw_decode_status(
+            "CPU",
+            Some("Skipped after previous GPU decode failure"),
+        );
         return None;
     }
     let context = match decode_gpu_context() {
         Ok(context) => context,
         Err(e) => {
             UNAVAILABLE.call_once(|| log::warn!("Developing on the CPU: {}", e));
+            crate::render::gpu::context::record_raw_decode_status("CPU", Some(&e));
             return None;
         }
     };
     if !prepare(&context) {
+        crate::render::gpu::context::record_raw_decode_status(
+            "CPU",
+            Some("GPU decode shaders failed to compile"),
+        );
         return None;
     }
     let gpu = identity(&context);
@@ -231,20 +245,28 @@ pub(crate) fn on_gpu<T>(load: Load, run: impl FnOnce(&DecodeGpu) -> Result<T>) -
         let mut memory = memory();
         memory.recall(&gpu);
         if skipped(&memory) {
+            crate::render::gpu::context::record_raw_decode_status(
+                "CPU",
+                Some("Skipped after previous GPU decode failure"),
+            );
             return None;
         }
     }
     match scoped(&context.device, || run(&context)) {
         Ok(result) => {
             memory().succeeded(gpu, load);
+            crate::render::gpu::context::record_raw_decode_status("GPU", None);
             Some(result)
         }
         Err(e) => {
+            let err_msg = e.to_string();
             log::warn!(
                 "GPU develop of {} pixels failed, continuing on the CPU: {}",
                 load.pixels,
-                e
+                err_msg
             );
+            crate::render::gpu::context::record_gpu_error("RAW GPU decode", &err_msg);
+            crate::render::gpu::context::record_raw_decode_status("CPU", Some(&err_msg));
             #[cfg(target_os = "android")]
             let _ = context.device.poll(wgpu::PollType::Poll);
             #[cfg(not(target_os = "android"))]

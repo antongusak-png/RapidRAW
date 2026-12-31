@@ -2883,6 +2883,28 @@
         "title": "Ajustements par défaut",
         "presetTooltip": "Appliqué aux photos non retouchées et utilisé par « Réinitialiser les ajustements ». Les masques, recadrages et transformations sont ignorés, car ils ne conviennent qu'à la photo sur laquelle ils ont été créés."
       },
+      "diagnostics": {
+        "adapter": "Adaptateur GPU",
+        "backend": "Backend",
+        "copyLogs": "Copier les journaux",
+        "deviceLost": "Pertes de périphérique / Recréations",
+        "heading": "Diagnostic GPU et journaux",
+        "headingDesc": "Inspectez le backend GPU actif, le mode de décodage RAW, les temps de rendu d'aperçu et les journaux récents.",
+        "hideLogs": "Masquer les journaux",
+        "lastError": "Dernière erreur GPU",
+        "lastPreview": "Dernière image d'aperçu",
+        "logsCopied": "Journaux récents copiés dans le presse-papiers",
+        "logsCopyFailed": "Impossible de copier les journaux",
+        "logsEmpty": "Aucune entrée de journal récente.",
+        "modeFull": "Complet",
+        "modeInteractive": "Interactif",
+        "noPreviewYet": "Aucun aperçu rendu pour l'instant",
+        "notInitialized": "Pas encore initialisé",
+        "previewStats": "GPU {{gpu}} ms · Lecture/Encodage {{readback}} ms · Total {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Décodage RAW",
+        "refresh": "Actualiser",
+        "viewLogs": "Voir les journaux récents"
+      },
       "display": {
         "title": "Affichage"
       },

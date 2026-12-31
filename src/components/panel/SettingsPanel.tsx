@@ -26,12 +26,16 @@ import {
   MousePointerClick,
   ArrowBigUp,
   RotateCcw,
+  Copy,
+  RefreshCw,
+  Terminal,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { motion, AnimatePresence, LayoutGroup, Variants } from 'framer-motion';
 import clsx from 'clsx';
+import { toast } from 'react-toastify';
 import { ClerkProvider, SignIn, useClerk } from '@clerk/react';
 import { useShallow } from 'zustand/react/shallow';
 import { useCloudStore } from '../../store/useCloudStore';
@@ -579,6 +583,275 @@ const PreviewModeSwitch = ({ mode, onModeChange }: PreviewModeSwitchProps) => {
   );
 
   return <SegmentedControl variant="outlined" options={previewModes} value={mode} onChange={onModeChange} />;
+};
+
+interface GpuDiagnostics {
+  adapterName: string;
+  driver: string;
+  driverInfo: string;
+  backend: string;
+  deviceType: string;
+  isSoftware: boolean;
+  rawDecodingSetting: string;
+  rawDecodingActive: string;
+  rawDecodingReason: string | null;
+  deviceLostCount: number;
+  contextRecreationCount: number;
+  lastError: string | null;
+  lastPreviewGpuMs: number | null;
+  lastPreviewReadbackEncodeMs: number | null;
+  lastPreviewTotalMs: number | null;
+  lastPreviewWidth: number | null;
+  lastPreviewHeight: number | null;
+  lastPreviewInteractive: boolean | null;
+}
+
+const copyTextToClipboard = async (text: string) => {
+  if (navigator.clipboard?.writeText) {
+    const wrote = await navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => false);
+    if (wrote) return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  const copied = document.execCommand('copy');
+  document.body.removeChild(textarea);
+  if (!copied) {
+    throw new Error('Clipboard copy failed');
+  }
+};
+
+const formatMs = (value: number | null) => (value === null ? '—' : value.toFixed(1));
+
+const GpuDiagnosticsCard = () => {
+  const { t } = useTranslation();
+  const [diagnostics, setDiagnostics] = useState<GpuDiagnostics | null>(null);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [logsExpanded, setLogsExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const refresh = useCallback(async (includeLogs: boolean) => {
+    setLoading(true);
+    try {
+      const diag = await invoke<GpuDiagnostics>(Invokes.GetGpuDiagnostics);
+      setDiagnostics(diag);
+      if (includeLogs) {
+        const lines = await invoke<string[]>(Invokes.GetRecentLogs, { maxLines: 200 });
+        setLogs(lines);
+      }
+    } catch (err) {
+      console.error('Failed to load GPU diagnostics:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh(false);
+  }, [refresh]);
+
+  const handleToggleLogs = async () => {
+    const next = !logsExpanded;
+    setLogsExpanded(next);
+    if (next) {
+      await refresh(true);
+    }
+  };
+
+  const handleCopyLogs = async () => {
+    try {
+      const [diag, lines] = await Promise.all([
+        invoke<GpuDiagnostics>(Invokes.GetGpuDiagnostics),
+        invoke<string[]>(Invokes.GetRecentLogs, { maxLines: 200 }),
+      ]);
+      setDiagnostics(diag);
+      setLogs(lines);
+      const driverParts = [diag.driver, diag.driverInfo].filter(Boolean).join(' ');
+      const adapterLine = driverParts
+        ? `Adapter: ${diag.adapterName || 'Not initialized'} (${driverParts})`
+        : `Adapter: ${diag.adapterName || 'Not initialized'}`;
+      const header = [
+        adapterLine,
+        `Backend: ${diag.backend || 'Unknown'} (${diag.deviceType || 'Unknown'})`,
+        `RAW Decoding: ${diag.rawDecodingActive} (setting: ${diag.rawDecodingSetting}${diag.rawDecodingReason ? `, ${diag.rawDecodingReason}` : ''})`,
+        `Device Lost / Recreations: ${diag.deviceLostCount} / ${diag.contextRecreationCount}`,
+        diag.lastPreviewTotalMs !== null
+          ? `Last Preview: GPU ${diag.lastPreviewGpuMs?.toFixed(1) ?? '0.0'} ms | Readback/Encode ${diag.lastPreviewReadbackEncodeMs?.toFixed(1) ?? '0.0'} ms | Total ${diag.lastPreviewTotalMs.toFixed(1)} ms | ${diag.lastPreviewWidth ?? 0}x${diag.lastPreviewHeight ?? 0} (${diag.lastPreviewInteractive ? 'interactive' : 'full'})`
+          : 'Last Preview: none',
+        diag.lastError ? `Last GPU Error: ${diag.lastError}` : null,
+        '--- Recent Logs ---',
+      ].filter(Boolean);
+      const text = [...header, ...lines].join('\n');
+      await copyTextToClipboard(text);
+      toast.success(t('settings.processing.diagnostics.logsCopied'));
+    } catch (err) {
+      console.error('Failed to copy logs:', err);
+      toast.error(t('settings.processing.diagnostics.logsCopyFailed'));
+    }
+  };
+
+  const driverSummary = [diagnostics?.driver, diagnostics?.driverInfo].filter(Boolean).join(' · ');
+  const hasDeviceLost = (diagnostics?.deviceLostCount ?? 0) > 0 || (diagnostics?.contextRecreationCount ?? 0) > 0;
+  const previewText =
+    diagnostics && diagnostics.lastPreviewTotalMs !== null
+      ? t('settings.processing.diagnostics.previewStats', {
+          gpu: formatMs(diagnostics.lastPreviewGpuMs),
+          readback: formatMs(diagnostics.lastPreviewReadbackEncodeMs),
+          total: formatMs(diagnostics.lastPreviewTotalMs),
+          width: diagnostics.lastPreviewWidth ?? 0,
+          height: diagnostics.lastPreviewHeight ?? 0,
+          mode: diagnostics.lastPreviewInteractive
+            ? t('settings.processing.diagnostics.modeInteractive')
+            : t('settings.processing.diagnostics.modeFull'),
+        })
+      : t('settings.processing.diagnostics.noPreviewYet');
+
+  return (
+    <SettingItem
+      stacked
+      label={t('settings.processing.diagnostics.heading')}
+      description={t('settings.processing.diagnostics.headingDesc')}
+    >
+      <div className="bg-bg-primary rounded-xl p-3.5 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="bg-surface/60 rounded-lg p-2.5 space-y-0.5 min-w-0">
+            <Text variant={TextVariants.small} color={TextColors.secondary}>
+              {t('settings.processing.diagnostics.adapter')}
+            </Text>
+            <Text variant={TextVariants.label} color={TextColors.primary} className="truncate block">
+              {diagnostics?.adapterName || t('settings.processing.diagnostics.notInitialized')}
+            </Text>
+            {driverSummary && (
+              <Text variant={TextVariants.small} color={TextColors.secondary} className="truncate block">
+                {driverSummary}
+              </Text>
+            )}
+          </div>
+
+          <div className="bg-surface/60 rounded-lg p-2.5 space-y-0.5 min-w-0">
+            <Text variant={TextVariants.small} color={TextColors.secondary}>
+              {`${t('settings.processing.diagnostics.backend')} / ${t('settings.processing.diagnostics.rawDecoding')}`}
+            </Text>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Text
+                as="span"
+                variant={TextVariants.label}
+                color={TextColors.primary}
+                className={clsx(diagnostics?.isSoftware && 'text-amber-400')}
+              >
+                {diagnostics?.backend || '—'}
+              </Text>
+              {diagnostics?.deviceType && (
+                <Text as="span" variant={TextVariants.small} color={TextColors.secondary}>
+                  {`(${diagnostics.deviceType})`}
+                </Text>
+              )}
+              <Text as="span" variant={TextVariants.small} color={TextColors.secondary}>
+                {'·'}
+              </Text>
+              <Text
+                as="span"
+                variant={TextVariants.label}
+                color={TextColors.primary}
+                className={clsx(diagnostics?.rawDecodingActive === 'CPU' && 'text-amber-400')}
+              >
+                {`${t('settings.processing.diagnostics.rawDecoding')}: ${diagnostics?.rawDecodingActive || '—'}`}
+              </Text>
+            </div>
+            {diagnostics?.rawDecodingReason && (
+              <Text variant={TextVariants.small} color={TextColors.secondary} className="break-words block">
+                {diagnostics.rawDecodingReason}
+              </Text>
+            )}
+          </div>
+
+          <div className="bg-surface/60 rounded-lg p-2.5 space-y-0.5 min-w-0">
+            <Text variant={TextVariants.small} color={TextColors.secondary}>
+              {t('settings.processing.diagnostics.lastPreview')}
+            </Text>
+            <Text variant={TextVariants.small} color={TextColors.primary} className="font-mono break-words block">
+              {previewText}
+            </Text>
+          </div>
+
+          <div className="bg-surface/60 rounded-lg p-2.5 space-y-0.5 min-w-0">
+            <Text variant={TextVariants.small} color={TextColors.secondary}>
+              {t('settings.processing.diagnostics.deviceLost')}
+            </Text>
+            <Text
+              variant={TextVariants.label}
+              color={TextColors.primary}
+              className={clsx('font-mono', hasDeviceLost && 'text-amber-400')}
+            >
+              {diagnostics ? `${diagnostics.deviceLostCount} / ${diagnostics.contextRecreationCount}` : '0 / 0'}
+            </Text>
+          </div>
+        </div>
+
+        {diagnostics?.lastError && (
+          <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-2.5 space-y-1">
+            <Text variant={TextVariants.small} className="text-red-400 font-medium">
+              {t('settings.processing.diagnostics.lastError')}
+            </Text>
+            <pre className="text-[11px] font-mono text-red-300 whitespace-pre-wrap break-all m-0">
+              {diagnostics.lastError}
+            </pre>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            onClick={() => refresh(logsExpanded)}
+            disabled={loading}
+            className="bg-surface text-text-primary hover:bg-card-active text-xs py-1.5 px-3"
+          >
+            <RefreshCw size={14} className={clsx(loading && 'animate-spin')} />
+            {t('settings.processing.diagnostics.refresh')}
+          </Button>
+          <Button
+            type="button"
+            onClick={handleToggleLogs}
+            className="bg-surface text-text-primary hover:bg-card-active text-xs py-1.5 px-3"
+          >
+            <Terminal size={14} />
+            {logsExpanded
+              ? t('settings.processing.diagnostics.hideLogs')
+              : t('settings.processing.diagnostics.viewLogs')}
+          </Button>
+          <Button
+            type="button"
+            onClick={handleCopyLogs}
+            className="bg-surface text-text-primary hover:bg-card-active text-xs py-1.5 px-3"
+          >
+            <Copy size={14} />
+            {t('settings.processing.diagnostics.copyLogs')}
+          </Button>
+        </div>
+
+        {logsExpanded && (
+          <div className="bg-surface/60 rounded-lg p-2.5 max-h-64 overflow-auto">
+            {logs.length > 0 ? (
+              <pre className="text-[11px] leading-relaxed font-mono text-text-secondary whitespace-pre-wrap break-all select-text m-0">
+                {logs.join('\n')}
+              </pre>
+            ) : (
+              <Text variant={TextVariants.small} color={TextColors.secondary}>
+                {t('settings.processing.diagnostics.logsEmpty')}
+              </Text>
+            )}
+          </div>
+        )}
+      </div>
+    </SettingItem>
+  );
 };
 
 const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys }> = [
@@ -1955,6 +2228,8 @@ export default function SettingsPanel({
                           />
                         </SettingItem>
                       )}
+
+                      <GpuDiagnosticsCard />
 
                       <SettingItem
                         stacked

@@ -2787,6 +2787,28 @@
         "title": "Standardanpassungen",
         "presetTooltip": "Gilt für unbearbeitete Fotos und wird von „Anpassungen zurücksetzen“ verwendet. Masken, Zuschnitte und Transformationen werden ausgelassen, da sie nur zum Foto passen, auf dem sie erstellt wurden."
       },
+      "diagnostics": {
+        "adapter": "GPU-Adapter",
+        "backend": "Backend",
+        "copyLogs": "Protokolle kopieren",
+        "deviceLost": "Geräteverlust / Neuerstellungen",
+        "heading": "GPU-Diagnose & Protokolle",
+        "headingDesc": "Aktives GPU-Backend, RAW-Dekodierungsmodus, Vorschau-Framzeiten und aktuelle Laufzeitprotokolle prüfen.",
+        "hideLogs": "Protokolle ausblenden",
+        "lastError": "Letzter GPU-Fehler",
+        "lastPreview": "Letztes Vorschau-Frame",
+        "logsCopied": "Aktuelle Protokolle in die Zwischenablage kopiert",
+        "logsCopyFailed": "Protokolle konnten nicht kopiert werden",
+        "logsEmpty": "Keine aktuellen Protokolleinträge.",
+        "modeFull": "Voll",
+        "modeInteractive": "Interaktiv",
+        "noPreviewYet": "Noch keine Vorschau gerendert",
+        "notInitialized": "Noch nicht initialisiert",
+        "previewStats": "GPU {{gpu}} ms · Auslesen/Kodieren {{readback}} ms · Gesamt {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW-Dekodierung",
+        "refresh": "Aktualisieren",
+        "viewLogs": "Aktuelle Protokolle anzeigen"
+      },
       "display": {
         "title": "Anzeige"
       },

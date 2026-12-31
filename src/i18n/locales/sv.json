@@ -2787,6 +2787,28 @@
         "title": "Standardjusteringar",
         "presetTooltip": "Tillämpas på oredigerade foton och används av Återställ justeringar. Masker, beskärningar och transformeringar hoppas över eftersom de bara passar fotot de skapades för."
       },
+      "diagnostics": {
+        "adapter": "GPU-adapter",
+        "backend": "Backend",
+        "copyLogs": "Kopiera loggar",
+        "deviceLost": "Enhetsförlust / Återskapanden",
+        "heading": "GPU-diagnostik och loggar",
+        "headingDesc": "Kontrollera aktiv GPU-backend, RAW-avkodningsläge, förhandsvisningstider och senaste loggar.",
+        "hideLogs": "Dölj loggar",
+        "lastError": "Senaste GPU-fel",
+        "lastPreview": "Senaste förhandsvisningsruta",
+        "logsCopied": "Senaste loggar kopierade till urklipp",
+        "logsCopyFailed": "Kunde inte kopiera loggar",
+        "logsEmpty": "Inga senaste loggposter.",
+        "modeFull": "Full",
+        "modeInteractive": "Interaktiv",
+        "noPreviewYet": "Ingen förhandsvisning renderad ännu",
+        "notInitialized": "Inte initierad ännu",
+        "previewStats": "GPU {{gpu}} ms · Läsning/Kodning {{readback}} ms · Totalt {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW-avkodning",
+        "refresh": "Uppdatera",
+        "viewLogs": "Visa senaste loggar"
+      },
       "display": {
         "title": "Bildskärm"
       },

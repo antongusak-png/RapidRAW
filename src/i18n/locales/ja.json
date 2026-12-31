@@ -2764,6 +2764,28 @@
         "title": "デフォルトの補正",
         "presetTooltip": "未編集の写真に適用され、「補正設定をリセット」でも使用されます。マスク、切り抜き、変形は作成した写真にしか合わないため除外されます。"
       },
+      "diagnostics": {
+        "adapter": "GPU アダプター",
+        "backend": "バックエンド",
+        "copyLogs": "ログをコピー",
+        "deviceLost": "デバイスロスト / 再生成",
+        "heading": "GPU 診断とログ",
+        "headingDesc": "アクティブな GPU バックエンド、RAW デコード方式、プレビューフレーム時間、最近のログを確認します。",
+        "hideLogs": "ログを隠す",
+        "lastError": "最新の GPU エラー",
+        "lastPreview": "直近のプレビューフレーム",
+        "logsCopied": "最近のログをクリップボードにコピーしました",
+        "logsCopyFailed": "ログをクリップボードにコピーできませんでした",
+        "logsEmpty": "最近のログはありません。",
+        "modeFull": "フル",
+        "modeInteractive": "操作中",
+        "noPreviewYet": "まだプレビューは描画されていません",
+        "notInitialized": "未初期化",
+        "previewStats": "GPU {{gpu}} ms · 読み戻し/エンコード {{readback}} ms · 合計 {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW デコード",
+        "refresh": "更新",
+        "viewLogs": "最近のログを表示"
+      },
       "display": {
         "title": "ディスプレイ"
       },

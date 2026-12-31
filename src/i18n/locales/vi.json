@@ -2764,6 +2764,28 @@
         "title": "Chỉnh sửa mặc định",
         "presetTooltip": "Áp cho ảnh chưa chỉnh và dùng khi Đặt lại chỉnh sửa. Mask, cắt và biến đổi bị bỏ qua vì chỉ hợp với ảnh đã tạo ra chúng."
       },
+      "diagnostics": {
+        "adapter": "Bộ điều hợp GPU",
+        "backend": "Backend",
+        "copyLogs": "Sao chép nhật ký",
+        "deviceLost": "Mất thiết bị / Khởi tạo lại",
+        "heading": "Chẩn đoán GPU & Nhật ký",
+        "headingDesc": "Kiểm tra backend GPU đang hoạt động, chế độ giải mã RAW, thời gian khung hình xem trước và nhật ký gần đây.",
+        "hideLogs": "Ẩn nhật ký",
+        "lastError": "Lỗi GPU gần nhất",
+        "lastPreview": "Khung hình xem trước gần nhất",
+        "logsCopied": "Đã sao chép nhật ký gần đây vào bảng nhớ tạm",
+        "logsCopyFailed": "Không thể sao chép nhật ký vào bảng nhớ tạm",
+        "logsEmpty": "Không có mục nhật ký gần đây.",
+        "modeFull": "Đầy đủ",
+        "modeInteractive": "Tương tác",
+        "noPreviewYet": "Chưa kết xuất xem trước nào",
+        "notInitialized": "Chưa khởi tạo",
+        "previewStats": "GPU {{gpu}} ms · Đọc/Mã hóa {{readback}} ms · Tổng {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Giải mã RAW",
+        "refresh": "Làm mới",
+        "viewLogs": "Xem nhật ký gần đây"
+      },
       "display": {
         "title": "Hiển thị"
       },

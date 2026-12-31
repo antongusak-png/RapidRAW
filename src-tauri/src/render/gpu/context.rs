@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "android"))]
 use crate::app::settings::load_settings;
 use crate::app::state::{AppState, PreviewTarget};
 #[cfg(target_os = "android")]
@@ -9,9 +8,212 @@ use crate::render::gpu::display::WgpuDisplay;
 #[cfg(not(target_os = "android"))]
 use crate::render::gpu::display::{build_wgpu_display, surface_for_window};
 use crate::render::gpu::pipelines::GpuPipelines;
+use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::Manager;
+
+#[derive(Default)]
+struct GpuDiagnosticsState {
+    adapter_name: String,
+    driver: String,
+    driver_info: String,
+    backend: String,
+    device_type: String,
+    is_software: bool,
+    device_lost_count: u64,
+    context_recreation_count: u64,
+    last_error: Option<String>,
+    last_preview_gpu_ms: Option<f32>,
+    last_preview_readback_encode_ms: Option<f32>,
+    last_preview_total_ms: Option<f32>,
+    last_preview_width: Option<u32>,
+    last_preview_height: Option<u32>,
+    last_preview_interactive: Option<bool>,
+    last_raw_decode_mode: Option<String>,
+    last_raw_decode_reason: Option<String>,
+}
+
+#[derive(Serialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuDiagnostics {
+    pub adapter_name: String,
+    pub driver: String,
+    pub driver_info: String,
+    pub backend: String,
+    pub device_type: String,
+    pub is_software: bool,
+    pub raw_decoding_setting: String,
+    pub raw_decoding_active: String,
+    pub raw_decoding_reason: Option<String>,
+    pub device_lost_count: u64,
+    pub context_recreation_count: u64,
+    pub last_error: Option<String>,
+    pub last_preview_gpu_ms: Option<f32>,
+    pub last_preview_readback_encode_ms: Option<f32>,
+    pub last_preview_total_ms: Option<f32>,
+    pub last_preview_width: Option<u32>,
+    pub last_preview_height: Option<u32>,
+    pub last_preview_interactive: Option<bool>,
+}
+
+static GPU_DIAGNOSTICS: Mutex<Option<GpuDiagnosticsState>> = Mutex::new(None);
+
+fn with_diagnostics<T>(f: impl FnOnce(&mut GpuDiagnosticsState) -> T) -> T {
+    let mut guard = GPU_DIAGNOSTICS.lock().unwrap_or_else(|e| e.into_inner());
+    let state = guard.get_or_insert_with(GpuDiagnosticsState::default);
+    f(state)
+}
+
+fn backend_display_name(backend: wgpu::Backend, device_type: wgpu::DeviceType) -> &'static str {
+    if device_type == wgpu::DeviceType::Cpu {
+        return "Software";
+    }
+    match backend {
+        wgpu::Backend::Vulkan => "Vulkan",
+        wgpu::Backend::Gl => "OpenGL",
+        wgpu::Backend::Metal => "Metal",
+        wgpu::Backend::Dx12 => "DirectX 12",
+        wgpu::Backend::BrowserWebGpu => "WebGPU",
+        _ => "Unknown",
+    }
+}
+
+fn device_type_display_name(device_type: wgpu::DeviceType) -> &'static str {
+    match device_type {
+        wgpu::DeviceType::IntegratedGpu => "Integrated GPU",
+        wgpu::DeviceType::DiscreteGpu => "Discrete GPU",
+        wgpu::DeviceType::VirtualGpu => "Virtual GPU",
+        wgpu::DeviceType::Cpu => "Software (CPU)",
+        wgpu::DeviceType::Other => "Other",
+    }
+}
+
+pub fn record_gpu_error(label: &str, message: &str) {
+    let formatted = format!("{}: {}", label, message.trim());
+    with_diagnostics(|diag| {
+        diag.last_error = Some(formatted);
+    });
+}
+
+pub fn record_device_lost(label: &str, message: &str) {
+    let formatted = format!("{} lost: {}", label, message.trim());
+    with_diagnostics(|diag| {
+        diag.device_lost_count = diag.device_lost_count.saturating_add(1);
+        diag.last_error = Some(formatted);
+    });
+}
+
+pub fn record_preview_timing(
+    gpu_ms: f32,
+    readback_encode_ms: f32,
+    total_ms: f32,
+    width: u32,
+    height: u32,
+    is_interactive: bool,
+) {
+    with_diagnostics(|diag| {
+        diag.last_preview_gpu_ms = Some(gpu_ms);
+        diag.last_preview_readback_encode_ms = Some(readback_encode_ms);
+        diag.last_preview_total_ms = Some(total_ms);
+        diag.last_preview_width = Some(width);
+        diag.last_preview_height = Some(height);
+        diag.last_preview_interactive = Some(is_interactive);
+    });
+}
+
+pub fn record_raw_decode_status(mode: &str, reason: Option<&str>) {
+    with_diagnostics(|diag| {
+        diag.last_raw_decode_mode = Some(mode.to_string());
+        diag.last_raw_decode_reason = reason.map(|r| r.to_string());
+    });
+}
+
+pub fn clear_raw_decode_status() {
+    with_diagnostics(|diag| {
+        diag.last_raw_decode_mode = None;
+        diag.last_raw_decode_reason = None;
+    });
+}
+
+#[tauri::command]
+pub fn get_gpu_diagnostics(
+    state: tauri::State<AppState>,
+    app_handle: tauri::AppHandle,
+) -> GpuDiagnostics {
+    let context = current_gpu_context(&state);
+    let settings = load_settings(app_handle).unwrap_or_default();
+    let raw_decoding_setting = settings.raw_decoding.unwrap_or_else(|| "auto".to_string());
+    let kernels_failed = crate::decode::gpu_fallback::kernels_failed();
+    let cpu_limit = crate::decode::gpu_fallback::cpu_limit();
+    let shares_gl = context
+        .as_ref()
+        .is_some_and(GpuContext::shares_one_gl_context);
+
+    with_diagnostics(|diag| {
+        if let Some(ctx) = &context
+            && diag.adapter_name.is_empty()
+        {
+            let info = ctx.adapter.get_info();
+            diag.adapter_name = info.name;
+            diag.driver = info.driver;
+            diag.driver_info = info.driver_info;
+            diag.backend = backend_display_name(info.backend, info.device_type).to_string();
+            diag.device_type = device_type_display_name(info.device_type).to_string();
+            diag.is_software = info.device_type == wgpu::DeviceType::Cpu;
+        }
+
+        let stale_cpu_setting = raw_decoding_setting != "cpu"
+            && diag.last_raw_decode_reason.as_deref() == Some("Configured to CPU");
+
+        let (raw_decoding_active, raw_decoding_reason) = if raw_decoding_setting == "cpu" {
+            ("CPU".to_string(), Some("Configured to CPU".to_string()))
+        } else if !stale_cpu_setting && let Some(mode) = &diag.last_raw_decode_mode {
+            (mode.clone(), diag.last_raw_decode_reason.clone())
+        } else if shares_gl {
+            (
+                "CPU".to_string(),
+                Some("OpenGL backend does not support GPU RAW decoding".to_string()),
+            )
+        } else if kernels_failed {
+            (
+                "CPU".to_string(),
+                Some("GPU decode shaders failed to compile".to_string()),
+            )
+        } else if let Some(limit) = cpu_limit {
+            (
+                "GPU".to_string(),
+                Some(format!(
+                    "CPU fallback active for >= {} MP",
+                    (limit as f32 / 1_000_000.0).round() as u32
+                )),
+            )
+        } else {
+            ("GPU".to_string(), None)
+        };
+
+        GpuDiagnostics {
+            adapter_name: diag.adapter_name.clone(),
+            driver: diag.driver.clone(),
+            driver_info: diag.driver_info.clone(),
+            backend: diag.backend.clone(),
+            device_type: diag.device_type.clone(),
+            is_software: diag.is_software,
+            raw_decoding_setting,
+            raw_decoding_active,
+            raw_decoding_reason,
+            device_lost_count: diag.device_lost_count,
+            context_recreation_count: diag.context_recreation_count,
+            last_error: diag.last_error.clone(),
+            last_preview_gpu_ms: diag.last_preview_gpu_ms,
+            last_preview_readback_encode_ms: diag.last_preview_readback_encode_ms,
+            last_preview_total_ms: diag.last_preview_total_ms,
+            last_preview_width: diag.last_preview_width,
+            last_preview_height: diag.last_preview_height,
+            last_preview_interactive: diag.last_preview_interactive,
+        }
+    })
+}
 
 pub fn current_gpu_context(state: &AppState) -> Option<GpuContext> {
     state
@@ -145,11 +347,14 @@ fn open_device(
     }))
     .map_err(|e| e.to_string())?;
     device.on_uncaptured_error(Arc::new(move |err: wgpu::Error| {
-        log::error!("[wgpu-error] {}: {}", label, err);
+        let msg = err.to_string();
+        log::error!("[wgpu-error] {}: {}", label, msg);
+        record_gpu_error(label, &msg);
     }));
     device.set_device_lost_callback(move |reason, message| {
         if reason == wgpu::DeviceLostReason::Unknown {
             log::error!("{} lost: {}", label, message);
+            record_device_lost(label, &message);
             lost.store(true, Ordering::Release);
         }
     });
@@ -175,6 +380,9 @@ pub fn get_or_init_gpu_context(
     let mut reused_wayland = None;
     if GPU_DEVICE_LOST.load(Ordering::Acquire) {
         log::warn!("Recreating GPU context after the device was lost.");
+        with_diagnostics(|diag| {
+            diag.context_recreation_count = diag.context_recreation_count.saturating_add(1);
+        });
         if let Some(context) = context_lock.take() {
             #[cfg(target_os = "linux")]
             {
@@ -298,6 +506,31 @@ pub fn get_or_init_gpu_context(
         adapter_info.driver,
         adapter_info.driver_info
     );
+    #[cfg(target_os = "android")]
+    {
+        if adapter_info.device_type == wgpu::DeviceType::Cpu {
+            log::warn!(
+                "Android fell back to software GPU adapter '{}' ({:?}); preview and RAW performance will be degraded",
+                adapter_info.name,
+                adapter_info.backend
+            );
+        } else if adapter_info.backend != wgpu::Backend::Vulkan {
+            log::warn!(
+                "Android is using {:?} instead of Vulkan on adapter '{}'",
+                adapter_info.backend,
+                adapter_info.name
+            );
+        }
+    }
+    with_diagnostics(|diag| {
+        diag.adapter_name = adapter_info.name.clone();
+        diag.driver = adapter_info.driver.clone();
+        diag.driver_info = adapter_info.driver_info.clone();
+        diag.backend =
+            backend_display_name(adapter_info.backend, adapter_info.device_type).to_string();
+        diag.device_type = device_type_display_name(adapter_info.device_type).to_string();
+        diag.is_software = adapter_info.device_type == wgpu::DeviceType::Cpu;
+    });
     crate::render::gpu::fallback::adapter_chosen(&adapter_info);
 
     let mut required_features = wgpu::Features::empty();

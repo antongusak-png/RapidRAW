@@ -2764,6 +2764,28 @@
         "title": "默认调整",
         "presetTooltip": "应用于未编辑的照片，并用于“重置调整”。蒙版、裁剪和变换只适合创建它们的照片，因此会被跳过。"
       },
+      "diagnostics": {
+        "adapter": "GPU 适配器",
+        "backend": "后端",
+        "copyLogs": "复制日志",
+        "deviceLost": "设备丢失 / 重建次数",
+        "heading": "GPU 诊断与日志",
+        "headingDesc": "查看当前 GPU 后端、RAW 解码模式、预览帧耗时以及最近的运行日志。",
+        "hideLogs": "隐藏日志",
+        "lastError": "最近 GPU 错误",
+        "lastPreview": "最近预览帧",
+        "logsCopied": "已将最近日志复制到剪贴板",
+        "logsCopyFailed": "无法将日志复制到剪贴板",
+        "logsEmpty": "暂无最近日志记录。",
+        "modeFull": "完整",
+        "modeInteractive": "交互",
+        "noPreviewYet": "尚未渲染预览",
+        "notInitialized": "尚未初始化",
+        "previewStats": "GPU {{gpu}} ms · 回读/编码 {{readback}} ms · 总计 {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW 解码",
+        "refresh": "刷新",
+        "viewLogs": "查看最近日志"
+      },
       "display": {
         "title": "显示"
       },

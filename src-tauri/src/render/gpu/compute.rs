@@ -430,7 +430,7 @@ impl ComputePipelines {
             !matches!(
                 group,
                 Group::Video | Group::VideoCompose | Group::Flow | Group::RangeMask
-            )
+            ) && !(cfg!(target_os = "android") && matches!(group, Group::Denoise))
         }) {
             self.compiled(device, group);
         }
@@ -519,7 +519,8 @@ impl ComputePipelines {
                             module: &shader,
                             entry_point: Some(name),
                             compilation_options: wgpu::PipelineCompilationOptions {
-                                zero_initialize_workgroup_memory: !matches!(group, Group::Denoise),
+                                zero_initialize_workgroup_memory: cfg!(target_os = "android")
+                                    || !matches!(group, Group::Denoise),
                                 ..Default::default()
                             },
                             cache: None,
@@ -671,12 +672,14 @@ pub fn encode_submitted<T>(
 
     let invalid = pollster::block_on(invalid.pop());
     if let Some(error) = pollster::block_on(out_of_memory.pop()).or(invalid) {
+        let msg = error.to_string();
+        crate::render::gpu::context::record_gpu_error("Compute pass", &msg);
         pipelines
             .maps
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        return Err(error.to_string());
+        return Err(msg);
     }
 
     let free = Rc::try_unwrap(free)

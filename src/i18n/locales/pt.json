@@ -2883,6 +2883,28 @@
         "title": "Ajustes padrão",
         "presetTooltip": "Aplicada às fotos não editadas e usada por “Redefinir ajustes”. Máscaras, cortes e transformações são ignorados, pois só servem para a foto em que foram criados."
       },
+      "diagnostics": {
+        "adapter": "Adaptador GPU",
+        "backend": "Backend",
+        "copyLogs": "Copiar registos",
+        "deviceLost": "Perdas de dispositivo / Recriações",
+        "heading": "Diagnóstico da GPU e registos",
+        "headingDesc": "Inspecione o backend GPU ativo, o modo de decodificação RAW, os tempos de pré-visualização e os registos recentes.",
+        "hideLogs": "Ocultar registos",
+        "lastError": "Último erro da GPU",
+        "lastPreview": "Último quadro de pré-visualização",
+        "logsCopied": "Registos recentes copiados para a área de transferência",
+        "logsCopyFailed": "Não foi possível copiar os registos",
+        "logsEmpty": "Sem entradas de registo recentes.",
+        "modeFull": "Completo",
+        "modeInteractive": "Interativo",
+        "noPreviewYet": "Nenhuma pré-visualização renderizada ainda",
+        "notInitialized": "Ainda não inicializado",
+        "previewStats": "GPU {{gpu}} ms · Leitura/Codificação {{readback}} ms · Total {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Decodificação RAW",
+        "refresh": "Atualizar",
+        "viewLogs": "Ver registos recentes"
+      },
       "display": {
         "title": "Tela"
       },

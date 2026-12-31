@@ -21,6 +21,7 @@ import { globalImageCache, releasePreviewUrl } from '../utils/ImageLRUCache';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { useOsPlatform } from './useOsPlatform';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
 
@@ -50,6 +51,7 @@ export function useImageProcessing(
   },
 ) {
   const { previewJobIdRef, latestRenderedJobIdRef, currentResRef } = renderRefs;
+  const isAndroid = useOsPlatform() === 'android';
 
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const adjustments = useEditorStore((state) => state.adjustments);
@@ -84,12 +86,14 @@ export function useImageProcessing(
   const pendingApplyRef = useRef<{ adjustments: Adjustments; targetRes?: number } | null>(null);
   const dragIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idleRenderAt = useRef(0);
+  const wasDraggingRef = useRef(false);
   const activeWaveformChannelRef = useRef(activeWaveformChannel);
   activeWaveformChannelRef.current = activeWaveformChannel;
 
   const selectedImagePathRef = useRef<string | null>(null);
   useEffect(() => {
     selectedImagePathRef.current = selectedImage?.path ?? null;
+    wasDraggingRef.current = false;
   }, [selectedImage?.path]);
 
   const calculateROI = useCallback(() => {
@@ -181,6 +185,7 @@ export function useImageProcessing(
 
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
+      const shouldRequestAnalytics = !(isAndroid && dragging);
 
       try {
         const request = invoke<ArrayBuffer>(Invokes.ApplyAdjustments, {
@@ -189,9 +194,9 @@ export function useImageProcessing(
           isInteractive: dragging,
           targetResolution: targetRes || null,
           roi: roi || null,
-          requestAnalytics: true,
-          computeWaveform: !!isWaveformVisible,
-          activeWaveformChannel: activeWaveformChannelRef.current || null,
+          requestAnalytics: shouldRequestAnalytics,
+          computeWaveform: shouldRequestAnalytics && !!isWaveformVisible,
+          activeWaveformChannel: shouldRequestAnalytics ? activeWaveformChannelRef.current || null : null,
         });
         if (!dragging) renderOriginal(targetRes);
         const buffer = await request;
@@ -225,9 +230,19 @@ export function useImageProcessing(
             const blob = new Blob([imageBuffer], { type: 'image/jpeg' });
             const url = URL.createObjectURL(blob);
 
+            if (isAndroid) {
+              const img = new Image();
+              img.src = url;
+              await img.decode().catch(() => {});
+              if (currentPath !== selectedImagePathRef.current || jobId < latestRenderedJobIdRef.current) {
+                URL.revokeObjectURL(url);
+                return;
+              }
+            }
+
             setEditor((state) => {
               const previousUrl = state.interactivePatch?.url;
-              if (previousUrl) setTimeout(() => URL.revokeObjectURL(previousUrl), 100);
+              if (previousUrl) setTimeout(() => URL.revokeObjectURL(previousUrl), isAndroid ? 50 : 100);
               return {
                 interactivePatch: {
                   url,
@@ -242,6 +257,12 @@ export function useImageProcessing(
             const blob = new Blob([buffer], { type: 'image/jpeg' });
             const url = URL.createObjectURL(blob);
 
+            if (isAndroid) {
+              const img = new Image();
+              img.src = url;
+              await img.decode().catch(() => {});
+            }
+
             if (currentPath !== selectedImagePathRef.current || jobId < latestRenderedJobIdRef.current) {
               URL.revokeObjectURL(url);
               return;
@@ -255,7 +276,7 @@ export function useImageProcessing(
             setEditor((state) => {
               const previousUrl = state.interactivePatch?.url;
               if (previousUrl) {
-                setTimeout(() => URL.revokeObjectURL(previousUrl), 500);
+                setTimeout(() => URL.revokeObjectURL(previousUrl), isAndroid ? 100 : 500);
               }
               return { interactivePatch: null };
             });
@@ -277,6 +298,7 @@ export function useImageProcessing(
       selectedImage?.path,
       calculateROI,
       isWaveformVisible,
+      isAndroid,
       setEditor,
       previewJobIdRef,
       latestRenderedJobIdRef,
@@ -285,7 +307,8 @@ export function useImageProcessing(
   );
 
   const flushPipeline = useCallback(() => {
-    if (inFlightCountRef.current >= 3) return;
+    const maxInFlight = isAndroid ? 1 : 3;
+    if (inFlightCountRef.current >= maxInFlight) return;
     if (!pendingApplyRef.current) return;
 
     const { adjustments, targetRes } = pendingApplyRef.current;
@@ -299,7 +322,7 @@ export function useImageProcessing(
         requestAnimationFrame(() => flushPipeline());
       }
     });
-  }, [executeApplyAdjustments]);
+  }, [executeApplyAdjustments, isAndroid]);
 
   const applyAdjustments = useCallback(
     (currentAdjustments: Adjustments, dragging: boolean = false, targetRes?: number) => {
@@ -527,16 +550,20 @@ export function useImageProcessing(
       );
 
     if (isSliderDragging) {
+      wasDraggingRef.current = true;
       if (appSettings?.enableLivePreviews !== false && !isPlaying) {
         applyAdjustments(renderAdjustments, true, targetRes);
       }
     } else {
+      const justFinishedDrag = wasDraggingRef.current;
+      wasDraggingRef.current = false;
+      const idleDelay = isAndroid && justFinishedDrag ? 150 : 50;
       const render = () => {
         idleRenderAt.current = performance.now();
         currentResRef.current = targetRes;
         if (!isPlaying && !onlyClipSettingsChanged) applyAdjustments(renderAdjustments, false, targetRes);
       };
-      const immediate = performance.now() - idleRenderAt.current >= 50;
+      const immediate = !(isAndroid && justFinishedDrag) && performance.now() - idleRenderAt.current >= 50;
       if (immediate) render();
       dragIdleTimer.current = setTimeout(() => {
         if (!immediate) render();
@@ -580,7 +607,7 @@ export function useImageProcessing(
 
           prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
         }
-      }, 50);
+      }, idleDelay);
     }
 
     return () => {
@@ -607,6 +634,7 @@ export function useImageProcessing(
     appSettings?.copyPasteSettings?.autoSync,
     isWaveformVisible,
     displayRevision,
+    isAndroid,
   ]);
 
   return {

@@ -2979,6 +2979,28 @@
         "title": "Numatytieji koregavimai",
         "presetTooltip": "Taikoma neredaguotoms nuotraukoms ir naudojama „Atstatyti koregavimus“. Kaukės, apkarpymai ir transformacijos praleidžiami, nes tinka tik tai nuotraukai, kurioje buvo sukurti."
       },
+      "diagnostics": {
+        "adapter": "GPU adapteris",
+        "backend": "Variklis",
+        "copyLogs": "Kopijuoti žurnalus",
+        "deviceLost": "Įrenginio praradimai / Atkūrimai",
+        "heading": "GPU diagnostika ir žurnalai",
+        "headingDesc": "Patikrinkite aktyvų GPU variklį, RAW dekodavimo režimą, peržiūros kadrų trukmes ir paskutinius žurnalus.",
+        "hideLogs": "Slėpti žurnalus",
+        "lastError": "Paskutinė GPU klaida",
+        "lastPreview": "Paskutinis peržiūros kadras",
+        "logsCopied": "Paskutiniai žurnalai nukopijuoti į iškarpinę",
+        "logsCopyFailed": "Nepavyko nukopijuoti žurnalų",
+        "logsEmpty": "Nėra naujų žurnalo įrašų.",
+        "modeFull": "Pilnas",
+        "modeInteractive": "Interaktyvus",
+        "noPreviewYet": "Peržiūra dar nesugeneruota",
+        "notInitialized": "Dar neiniciuota",
+        "previewStats": "GPU {{gpu}} ms · Nuskaitymas/Kodavimas {{readback}} ms · Iš viso {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "RAW dekodavimas",
+        "refresh": "Atnaujinti",
+        "viewLogs": "Rodyti paskutinius žurnalus"
+      },
       "display": {
         "title": "Ekranas"
       },

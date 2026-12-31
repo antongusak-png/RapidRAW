@@ -2883,6 +2883,28 @@
         "title": "Ajustaments per defecte",
         "presetTooltip": "S'aplica a les fotos sense editar i el fa servir «Restablir ajustaments». S'ometen màscares, retalls i transformacions, perquè només encaixen amb la foto on es van crear."
       },
+      "diagnostics": {
+        "adapter": "Adaptador GPU",
+        "backend": "Backend",
+        "copyLogs": "Copia registres",
+        "deviceLost": "Pèrdues de dispositiu / Recreacions",
+        "heading": "Diagnòstic de GPU i registres",
+        "headingDesc": "Inspecciona el backend GPU actiu, el mode de descodificació RAW, els temps de previsualització i els registres recents.",
+        "hideLogs": "Amaga registres",
+        "lastError": "Últim error de GPU",
+        "lastPreview": "Últim fotograma de previsualització",
+        "logsCopied": "Registres recents copiats al porta-retalls",
+        "logsCopyFailed": "No s'han pogut copiar els registres",
+        "logsEmpty": "No hi ha entrades de registre recents.",
+        "modeFull": "Complet",
+        "modeInteractive": "Interactiu",
+        "noPreviewYet": "Encara no s'ha renderitzat cap previsualització",
+        "notInitialized": "Encara no inicialitzat",
+        "previewStats": "GPU {{gpu}} ms · Lectura/Codificació {{readback}} ms · Total {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "Descodificació RAW",
+        "refresh": "Actualitza",
+        "viewLogs": "Mostra registres recents"
+      },
       "display": {
         "title": "Pantalla"
       },

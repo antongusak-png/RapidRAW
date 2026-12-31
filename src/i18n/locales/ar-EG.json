@@ -3171,6 +3171,28 @@
         "title": "التعديلات الافتراضية",
         "presetTooltip": "يُطبَّق على الصور غير المعدّلة، ويستخدمه زر إعادة تعيين التعديلات. تُتجاهل الأقنعة والقص والتحويلات لأنها مرتبطة فقط بالصورة التي أُنشئت عليها."
       },
+      "diagnostics": {
+        "adapter": "محول GPU",
+        "backend": "الواجهة الخلفية",
+        "copyLogs": "نسخ السجلات",
+        "deviceLost": "فقدان الجهاز / إعادة الإنشاء",
+        "heading": "تشخيص GPU والسجلات",
+        "headingDesc": "افحص واجهة GPU النشطة ووضع فك ترميز RAW وأزمنة إطارات المعاينة وأحدث سجلات التشغيل.",
+        "hideLogs": "إخفاء السجلات",
+        "lastError": "آخر خطأ GPU",
+        "lastPreview": "آخر إطار معاينة",
+        "logsCopied": "تم نسخ أحدث السجلات إلى الحافظة",
+        "logsCopyFailed": "تعذر نسخ السجلات إلى الحافظة",
+        "logsEmpty": "لا توجد إدخالات سجل حديثة.",
+        "modeFull": "كامل",
+        "modeInteractive": "تفاعلي",
+        "noPreviewYet": "لم يتم تصيير معاينة بعد",
+        "notInitialized": "لم تتم التهيئة بعد",
+        "previewStats": "GPU {{gpu}} ms · قراءة/ترميز {{readback}} ms · الإجمالي {{total}} ms · {{width}}×{{height}} ({{mode}})",
+        "rawDecoding": "فك ترميز RAW",
+        "refresh": "تحديث",
+        "viewLogs": "عرض أحدث السجلات"
+      },
       "display": {
         "title": "العرض"
       },
